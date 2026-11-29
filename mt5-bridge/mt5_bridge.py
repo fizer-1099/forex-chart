@@ -348,23 +348,6 @@ def close():
 
 
 
-MAX_SPREAD_CFG = _load("max_spread.json", {"enabled": False, "max_pips": 0.0, "by_symbol": {}})
-
-@app.get("/api/max_spread")
-def api_get_max_spread():
-    return jsonify(MAX_SPREAD_CFG)
-
-@app.post("/api/max_spread")
-def api_set_max_spread():
-    d = request.get_json(force=True) or {}
-    MAX_SPREAD_CFG["enabled"] = bool(d.get("enabled", MAX_SPREAD_CFG.get("enabled", False)))
-    if "max_pips" in d:
-        MAX_SPREAD_CFG["max_pips"] = max(0.0, float(d["max_pips"] or 0))
-    if isinstance(d.get("by_symbol"), dict):
-        MAX_SPREAD_CFG["by_symbol"] = {str(k).upper(): max(0.0, float(v or 0)) for k, v in d["by_symbol"].items()}
-    _save("max_spread.json", MAX_SPREAD_CFG)
-    return jsonify(ok=1, cfg=MAX_SPREAD_CFG)
-
 def _check_spread_guard(sym):
     if not MAX_SPREAD_CFG.get("enabled"):
         return None
@@ -732,6 +715,25 @@ def _save(name, data):
             _json.dump(data, f, ensure_ascii=False)
     except Exception:
         pass
+
+
+MAX_SPREAD_CFG = _load("max_spread.json", {"enabled": False, "max_pips": 0.0, "by_symbol": {}})
+
+@app.get("/api/max_spread")
+def api_get_max_spread():
+    return jsonify(MAX_SPREAD_CFG)
+
+@app.post("/api/max_spread")
+def api_set_max_spread():
+    d = request.get_json(force=True) or {}
+    MAX_SPREAD_CFG["enabled"] = bool(d.get("enabled", MAX_SPREAD_CFG.get("enabled", False)))
+    if "max_pips" in d:
+        MAX_SPREAD_CFG["max_pips"] = max(0.0, float(d["max_pips"] or 0))
+    if isinstance(d.get("by_symbol"), dict):
+        MAX_SPREAD_CFG["by_symbol"] = {str(k).upper(): max(0.0, float(v or 0)) for k, v in d["by_symbol"].items()}
+    _save("max_spread.json", MAX_SPREAD_CFG)
+    return jsonify(ok=1, cfg=MAX_SPREAD_CFG)
+
 
 
 TG_ERR = ""
