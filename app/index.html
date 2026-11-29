@@ -1011,7 +1011,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+fmtT(last.time)+(tzOff()?'':'Z'):'')+' · v35'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v40'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -2842,6 +2842,359 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('click', () => setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 70));
 setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
+
+
+
+// ===================== [ماژول ۸: اصلاح نوار بالا، مخفی‌سازی اندیکاتورها و ابزارهای حرفه‌ای MT4/MT5 موبایل (v40)] =====================
+(function(){
+  // الف) تمیز کردن نوار #top تا دکمه‌های اصلی بزرگ و کامل دیده شوند و انتقال چیپ حساب به زیر نوار ابزار
+  const st = document.createElement('style');
+  st.textContent = `
+    #top { gap: 6px !important; padding: 6px 8px !important; justify-content: space-between; }
+    #top button { min-width: 38px; min-height: 36px; padding: 6px 10px !important; font-size: 14px !important; flex: 0 0 auto; }
+    #v40_subbar { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 8px; background:var(--surf); border-bottom:1px solid var(--bd); font-size:11px; overflow-x:auto; scrollbar-width:none; }
+    #v40_subbar::-webkit-scrollbar { display:none; }
+    #active-pills-wrap { display:flex; align-items:center; gap:4px; padding:3px 8px; background:var(--bg); border-bottom:1px solid var(--bd); }
+    #active-pills-wrap.collapsed #active-pills { display:none !important; }
+    #active-pills { border-bottom:0 !important; padding:0 !important; flex:1; }
+    .mt-obj-bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px; background:var(--bg); border:1px solid var(--bd); border-radius:10px; }
+    .mt-quick-tools { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+    .mt-quick-tools button { padding:7px 4px; font-size:11.5px; }
+  `;
+  document.head.appendChild(st);
+
+  function relocateTopChip() {
+    const topBar = document.getElementById('top');
+    const tfsBar = document.getElementById('tfs');
+    const chip = document.getElementById('v39_acc_chip');
+    let sub = document.getElementById('v40_subbar');
+    if (!sub && topBar && topBar.parentNode) {
+      sub = document.createElement('div');
+      sub.id = 'v40_subbar';
+      topBar.parentNode.insertBefore(sub, tfsBar || topBar.nextSibling);
+    }
+    if (sub && chip && chip.parentNode !== sub) {
+      chip.style.fontSize = '11px';
+      chip.style.padding = '2px 8px';
+      sub.prepend(chip);
+    }
+    // دکمه مخفی/نمایش نوار اندیکاتورها
+    const pills = document.getElementById('active-pills');
+    if (pills && !document.getElementById('active-pills-wrap')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'active-pills-wrap';
+      pills.parentNode.insertBefore(wrap, pills);
+      wrap.appendChild(pills);
+      const tog = document.createElement('button');
+      tog.id = 'v40_ind_tog';
+      tog.style.cssText = 'padding:2px 8px;font-size:11px;flex:none';
+      const syncIndBtn = () => {
+        const hasPills = pills.children.length > 0;
+        wrap.style.display = hasPills ? 'flex' : 'none';
+        const col = wrap.classList.contains('collapsed');
+        tog.textContent = col ? ('👁 اندیکاتورها (' + pills.children.length + ')') : '✕ مخفی';
+      };
+      tog.onclick = () => {
+        wrap.classList.toggle('collapsed');
+        try { localStorage.setItem('fx_ind_col', wrap.classList.contains('collapsed') ? '1' : '0'); } catch(_){}
+        syncIndBtn();
+      };
+      if (localStorage.getItem('fx_ind_col') === '1') wrap.classList.add('collapsed');
+      wrap.appendChild(tog);
+      new MutationObserver(syncIndBtn).observe(pills, { childList: true });
+      syncIndBtn();
+    }
+  }
+
+  // ب) ارتقای کامل ابزارهای ترسیم شبیه MT4/MT5 موبایل (ضخامت، نوع خط، انتخاب لمسی دقیق، درگ با انگشت، و ویرایش عددی قیمت/زمان)
+  const _origGeo = typeof geo === 'function' ? geo : null;
+  if (_origGeo) {
+    // پشتیبانی از ضخامت (it.w) و استایل خط (it.st: solid/dash/dot) در drawPrim
+    drawPrim.paneViews = function() {
+      return [{
+        zOrder: () => 'top',
+        renderer: () => ({
+          draw: t => t.useMediaCoordinateSpace(({ context: x, mediaSize: z }) => {
+            const W = z.width, H = z.height;
+            x.font = '11px Vazirmatn, sans-serif';
+            DR.items.concat(DR.pend ? [DR.pend] : []).forEach((it, ix) => {
+              if (DR.hide) return;
+              x.save();
+              x.strokeStyle = x.fillStyle = it.c || '#2563eb';
+              if (ix >= DR.items.length) {
+                [[it.t1, it.p1], [it.t2, it.p2]].forEach(([tt, pp]) => {
+                  if (tt == null) return;
+                  const a = px(tt), b = py(pp);
+                  if (a != null && b != null) { x.beginPath(); x.arc(a, b, 6, 0, 6.3); x.fill(); }
+                });
+                x.restore();
+                return;
+              }
+              const g = geo(it, W, H);
+              if (!g) { x.restore(); return; }
+              const baseW = Number(it.w || 2);
+              x.lineWidth = (ix === DR.sel) ? Math.max(baseW + 1.5, 3) : baseW;
+              if (it.st === 'dash') x.setLineDash([8, 5]);
+              else if (it.st === 'dot') x.setLineDash([2, 4]);
+              else x.setLineDash([]);
+
+              g.F.forEach(pl => {
+                x.globalAlpha = 0.14;
+                x.beginPath();
+                pl.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b));
+                x.closePath();
+                x.fill();
+                x.globalAlpha = 1;
+              });
+              g.S.forEach(s => {
+                x.beginPath();
+                x.moveTo(s[0], s[1]);
+                x.lineTo(s[2], s[3]);
+                x.stroke();
+              });
+              x.setLineDash([]);
+              g.L.forEach(l => x.fillText(l[0], l[1], l[2]));
+              x.restore();
+            });
+            const si = DR.items[DR.sel], g = si && geo(si, W, H);
+            if (g) {
+              x.save();
+              x.lineWidth = 2.5;
+              g.P.forEach(([hx, hy]) => {
+                x.beginPath();
+                x.arc(hx, hy, 10, 0, 6.3);
+                x.fillStyle = '#ffffff';
+                x.fill();
+                x.strokeStyle = si.c || '#2563eb';
+                x.stroke();
+              });
+              x.restore();
+            }
+          })
+        })
+      }];
+    };
+  }
+
+  // افزایش شعاع تشخیص لمس روی موبایل (32 پیکسل برای انتخاب خط و 36 پیکسل برای نقاط دستگیره)
+  if (typeof editTap === 'function') {
+    editTap = function(p) {
+      if (DR.lock || DR.hide) return;
+      const pr = candles.coordinateToPrice(p.point.y);
+      if (pr == null) return;
+      const x = p.point.x, y = p.point.y, s = DR.items[DR.sel];
+      const W = chart.timeScale().width(), H = $('chart').clientHeight;
+      if (DR.grab && s) {
+        if (DR.grab === 9) {
+          const dt = p.time - s.t1, dp = pr - s.p1;
+          [1, 2, 3].forEach(i => { if (s['t' + i] != null) { s['t' + i] += dt; s['p' + i] += dp; } });
+        } else {
+          s['t' + DR.grab] = p.time;
+          s['p' + DR.grab] = pr;
+        }
+        DR.grab = 0;
+        saveState();
+        $('info').textContent = 'جابه‌جا شد';
+        syncSelectedObjUI();
+        drawPrim.rq && drawPrim.rq();
+        return;
+      }
+      if (s) {
+        const g = geo(s, W, H);
+        if (g) {
+          for (let i = 0; i < g.P.length; i++) {
+            if (Math.hypot(x - g.P[i][0], y - g.P[i][1]) < 36) {
+              DR.grab = i + 1;
+              $('info').textContent = 'نقطه جدید را روی چارت لمس کنید';
+              drawPrim.rq && drawPrim.rq();
+              return;
+            }
+          }
+        }
+      }
+      let bi = null, bd = 32;
+      DR.items.forEach((it, i) => {
+        const d = dist(it, x, y);
+        if (d < bd) { bd = d; bi = i; }
+      });
+      DR.sel = bi;
+      syncSelectedObjUI();
+      if (bi != null) {
+        $('info').textContent = 'شیء انتخاب شد (برای تغییر ضخامت/رنگ/حذف پنل ترسیم باز است)';
+        const drPn = $('dr');
+        if (drPn && !drPn.classList.contains('show')) drPn.classList.add('show');
+      } else {
+        $('info').textContent = '';
+      }
+      drawPrim.rq && drawPrim.rq();
+    };
+  }
+
+  // پشتیبانی از کشیدن مستقیم نقاط شیء با انگشت (Touch Drag) روی چارت
+  let draggingPt = null;
+  const chartEl = document.getElementById('chart');
+  if (chartEl) {
+    chartEl.addEventListener('touchstart', (e) => {
+      if (DR.tool || DR.lock || DR.hide || DR.sel == null || e.touches.length !== 1) return;
+      const s = DR.items[DR.sel];
+      if (!s) return;
+      const rect = chartEl.getBoundingClientRect();
+      const tx = e.touches[0].clientX - rect.left;
+      const ty = e.touches[0].clientY - rect.top;
+      const g = geo(s, chart.timeScale().width(), chartEl.clientHeight);
+      if (!g) return;
+      for (let i = 0; i < g.P.length; i++) {
+        if (Math.hypot(tx - g.P[i][0], ty - g.P[i][1]) < 34) {
+          draggingPt = i + 1;
+          chart.applyOptions({ handleScroll: false, handleScale: false });
+          e.stopPropagation();
+          break;
+        }
+      }
+    }, { passive: false, capture: true });
+
+    chartEl.addEventListener('touchmove', (e) => {
+      if (!draggingPt || DR.sel == null || e.touches.length !== 1) return;
+      const s = DR.items[DR.sel];
+      if (!s) return;
+      const rect = chartEl.getBoundingClientRect();
+      const tx = e.touches[0].clientX - rect.left;
+      const ty = e.touches[0].clientY - rect.top;
+      const pr = candles.coordinateToPrice(ty);
+      const tm = chart.timeScale().coordinateToTime(tx);
+      if (pr != null) s['p' + draggingPt] = pr;
+      if (tm != null) s['t' + draggingPt] = tm;
+      drawPrim.rq && drawPrim.rq();
+      e.preventDefault();
+      e.stopPropagation();
+    }, { passive: false, capture: true });
+
+    const endDrag = () => {
+      if (draggingPt) {
+        draggingPt = null;
+        chart.applyOptions({ handleScroll: true, handleScale: true });
+        saveState();
+        syncSelectedObjUI();
+      }
+    };
+    chartEl.addEventListener('touchend', endDrag, { capture: true });
+    chartEl.addEventListener('touchcancel', endDrag, { capture: true });
+  }
+
+  function syncSelectedObjUI() {
+    const s = DR.items[DR.sel];
+    const box = document.getElementById('v40_sel_props');
+    if (!box) return;
+    if (!s) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'flex';
+    if ($('drc')) $('drc').value = s.c || '#2563eb';
+    if ($('v40_w')) $('v40_w').value = String(s.w || 2);
+    if ($('v40_st')) $('v40_st').value = s.st || 'solid';
+    if ($('v40_p1')) $('v40_p1').value = s.p1 != null ? Number(s.p1).toFixed(DEC) : '';
+  }
+
+  function enhanceDrawingPanelMT() {
+    const dr = document.getElementById('dr');
+    if (!dr || document.getElementById('v40_mt_tools')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'v40_mt_tools';
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:4px';
+    wrap.innerHTML = `
+      <div class="mt-quick-tools">
+        <button data-qt="hline">─ خط افقی</button>
+        <button data-qt="vline">│ خط عمودی</button>
+        <button data-qt="trend">╱ خط روند</button>
+        <button data-qt="fib">٪ فیبوناچی</button>
+        <button data-qt="rect">▭ مستطیل</button>
+        <button data-qt="channel">═ کانال</button>
+        <button data-qt="ruler">📏 خط‌کش</button>
+        <button data-qt="text">T متن</button>
+      </div>
+      <div id="v40_sel_props" class="mt-obj-bar" style="display:none">
+        <span class="mut">تنظیمات خط انتخاب‌شده:</span>
+        <label class="row" style="gap:3px;margin:0"><span class="mut">ضخامت</span>
+          <select id="v40_w">
+            <option value="1">1px نازک</option>
+            <option value="2" selected>2px متوسط</option>
+            <option value="3">3px ضخیم</option>
+            <option value="4">4px خیلی ضخیم</option>
+            <option value="5">5px</option>
+          </select>
+        </label>
+        <label class="row" style="gap:3px;margin:0"><span class="mut">نوع</span>
+          <select id="v40_st">
+            <option value="solid">خط ممتد ───</option>
+            <option value="dash">خط‌چین - - -</option>
+            <option value="dot">نقطه‌چین · · ·</option>
+          </select>
+        </label>
+        <label class="row" style="gap:3px;margin:0"><span class="mut">قیمت</span>
+          <input id="v40_p1" type="number" step="any" style="width:92px">
+        </label>
+        <button id="v40_dup">کپی شیء</button>
+      </div>
+    `;
+    dr.appendChild(wrap);
+
+    wrap.querySelectorAll('[data-qt]').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.getAttribute('data-qt');
+        DR.tool = k;
+        DR.pend = null;
+        DR.sel = null;
+        DR.grab = 0;
+        if ($('dtl')) $('dtl').textContent = TOOLS[k].n;
+        $('info').textContent = 'ابزار فعال: ' + TOOLS[k].n + ' (روی چارت لمس کنید)';
+        drawPrim.rq && drawPrim.rq();
+      };
+    });
+
+    $('v40_w').onchange = () => {
+      const s = DR.items[DR.sel];
+      if (!s) return;
+      s.w = +$('v40_w').value;
+      saveState();
+      drawPrim.rq && drawPrim.rq();
+    };
+    $('v40_st').onchange = () => {
+      const s = DR.items[DR.sel];
+      if (!s) return;
+      s.st = $('v40_st').value;
+      saveState();
+      drawPrim.rq && drawPrim.rq();
+    };
+    $('v40_p1').onchange = () => {
+      const s = DR.items[DR.sel];
+      const nv = parseFloat($('v40_p1').value);
+      if (!s || isNaN(nv)) return;
+      const diff = nv - s.p1;
+      s.p1 = nv;
+      if (s.k === 'hline' && s.p2 != null) s.p2 += diff;
+      saveState();
+      drawPrim.rq && drawPrim.rq();
+    };
+    $('v40_dup').onclick = () => {
+      const s = DR.items[DR.sel];
+      if (!s) return;
+      const cp = JSON.parse(JSON.stringify(s));
+      const shift = (typeof pip === 'function' ? pip() * 10 : 0.001);
+      if (cp.p1 != null) cp.p1 += shift;
+      if (cp.p2 != null) cp.p2 += shift;
+      if (cp.p3 != null) cp.p3 += shift;
+      DR.items.push(cp);
+      DR.sel = DR.items.length - 1;
+      saveState();
+      syncSelectedObjUI();
+      drawPrim.rq && drawPrim.rq();
+    };
+  }
+
+  setInterval(() => { relocateTopChip(); enhanceDrawingPanelMT(); }, 700);
+  setTimeout(() => { relocateTopChip(); enhanceDrawingPanelMT(); }, 250);
+})();
 
 </script>
 </body>
