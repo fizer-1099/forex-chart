@@ -1,4 +1,4 @@
-const C='fx-v41';
+const C='fx-v42';
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{
   e.waitUntil(

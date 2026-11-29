@@ -1011,7 +1011,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v41'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v42'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -3380,6 +3380,97 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
     improveAITestError();
     enhanceQuickDrawActions();
   }, 600);
+})();
+
+
+
+// ===================== [ماژول ۱۰: مرکزچینی چارت، رنگ گزینه‌های فعال منو (مخصوصاً سطح افقی) و اصلاح آدرس AI (v42)] =====================
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `
+    .v42-menu-on {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      border-color: #1d4ed8 !important;
+      font-weight: 700 !important;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35) !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // ۱. تنظیم حاشیه عمودی چارت (scaleMargins) تا کندل‌ها همیشه وسط صفحه قرار بگیرند و پایین نروند
+  function centerChartVertical() {
+    try {
+      chart.priceScale('right').applyOptions({
+        autoScale: true,
+        scaleMargins: { top: 0.16, bottom: 0.16 }
+      });
+      candles.priceScale().applyOptions({
+        autoScale: true,
+        scaleMargins: { top: 0.16, bottom: 0.16 }
+      });
+    } catch (_) {}
+  }
+  centerChartVertical();
+  setInterval(centerChartVertical, 2500);
+
+  if (typeof goLast === 'function') {
+    const _origGoLast = goLast;
+    goLast = function() {
+      centerChartVertical();
+      _origGoLast();
+    };
+  }
+
+  // ۲. تغییر رنگ و نمایش وضعیت «✓ فعال» در منوی کناری برای سطح افقی و همه گزینه‌های فعال
+  if (typeof openMenu === 'function') {
+    const _prevOpenMenu = openMenu;
+    openMenu = function() {
+      _prevOpenMenu();
+      const dl = document.getElementById('dlg');
+      if (!dl) return;
+      dl.querySelectorAll('button.tl').forEach((b) => {
+        const tx = (b.textContent || '').trim();
+        let active = false;
+        if (tx.includes('سطح افقی') && typeof lvlMode !== 'undefined' && lvlMode) {
+          active = true;
+          b.textContent = '✓ سطح افقی (فعال — روی چارت لمس کنید)';
+        } else if (tx.includes('Replay') && typeof rp !== 'undefined' && rp && rp.on) {
+          active = true;
+          b.textContent = '✓ Replay (فعال)';
+        } else if (tx.includes('اتصال MT4') && typeof MT5 !== 'undefined' && MT5 && MT5.ok) {
+          active = true;
+        } else if (tx.includes('قیمت زنده') && ((typeof MT5 !== 'undefined' && MT5.ok) || (typeof LIVE !== 'undefined' && LIVE))) {
+          active = true;
+        } else if (tx.includes('محافظ اخبار') && typeof NGS !== 'undefined' && NGS && NGS.enabled) {
+          active = true;
+          b.textContent = '✓ محافظ اخبار مهم (فعال)';
+        } else if (tx.includes('تمام‌صفحه') && document.fullscreenElement) {
+          active = true;
+        }
+        if (active) {
+          b.classList.remove('v41-active-item');
+          b.classList.add('v42-menu-on');
+        }
+      });
+    };
+  }
+
+  // ۳. پاک‌سازی خودکار اسلش انتهای Base URL در تنظیمات هوش مصنوعی و راهنمای دقیق خطای مرورگر/VPS
+  setInterval(() => {
+    const urlInp = document.getElementById('a_url');
+    if (urlInp && urlInp.value.endsWith('/')) {
+      urlInp.value = urlInp.value.replace(/\/+$/, '');
+    }
+    const saveBtn = document.getElementById('a_save');
+    if (saveBtn && !saveBtn.dataset.v42Clean) {
+      saveBtn.dataset.v42Clean = '1';
+      saveBtn.addEventListener('click', () => {
+        const u = document.getElementById('a_url');
+        if (u) u.value = u.value.trim().replace(/\/+$/, '');
+      }, true);
+    }
+  }, 500);
 })();
 
 </script>
