@@ -3399,25 +3399,14 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
   document.head.appendChild(st);
 
   // ۱. تنظیم حاشیه عمودی چارت (scaleMargins) تا کندل‌ها همیشه وسط صفحه قرار بگیرند و پایین نروند
-  function centerChartVertical() {
-    try {
-      chart.priceScale('right').applyOptions({
-        autoScale: true,
-        scaleMargins: { top: 0.16, bottom: 0.16 }
-      });
-      candles.priceScale().applyOptions({
-        autoScale: true,
-        scaleMargins: { top: 0.16, bottom: 0.16 }
-      });
-    } catch (_) {}
-  }
-  centerChartVertical();
-  setInterval(centerChartVertical, 2500);
+
+  
+  
 
   if (typeof goLast === 'function') {
     const _origGoLast = goLast;
     goLast = function() {
-      centerChartVertical();
+      
       _origGoLast();
     };
   }
@@ -3564,24 +3553,9 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
   }
 
   // ۴. تنظیم مقیاس عمودی چارت تا کندل‌ها در وسط صفحه قرار بگیرند
-  function fixChartCenter() {
-    try {
-      if (typeof chart !== 'undefined' && chart) {
-        chart.priceScale('right').applyOptions({
-          autoScale: true,
-          scaleMargins: { top: 0.18, bottom: 0.18 }
-        });
-      }
-      if (typeof candles !== 'undefined' && candles) {
-        candles.priceScale().applyOptions({
-          autoScale: true,
-          scaleMargins: { top: 0.18, bottom: 0.18 }
-        });
-      }
-    } catch (_) {}
-  }
-  fixChartCenter();
-  setInterval(fixChartCenter, 1500);
+
+  
+  
 })();
 
 </script>
