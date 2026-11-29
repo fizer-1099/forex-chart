@@ -2349,6 +2349,500 @@ document.addEventListener('click',()=>{
   setTimeout(()=>{renderActivePills();updateRiskPreview();},40);
 });
 setTimeout(()=>{renderActivePills();updateRiskPreview();},300);
+
+
+// ===================== [ماژول ۶: ارتقای مدیریت معامله، سطوح روزانه/ADR و دقت محاسبه پیپ/ارزش پیپ (v38)] =====================
+const _origUpdPV = typeof updPV === 'function' ? updPV : null;
+if (_origUpdPV) {
+  updPV = function() {
+    _origUpdPV();
+    if (!MT5.ok) {
+      const s = String(SYM || '').toUpperCase();
+      if (s.includes('XAU')) { PIP = 0.1; PV = 10; }
+      else if (s.includes('XAG')) { PIP = 0.01; PV = 25; }
+      else if (s.includes('JPY')) { PIP = 0.01; PV = (typeof lastPx === 'function' && lastPx() > 0) ? +(1000 / lastPx()).toFixed(2) : 6.7; }
+      else if (s.includes('BTC')) { PIP = 1; PV = 1; }
+      else if (s.includes('ETH')) { PIP = 0.1; PV = 1; }
+      else if (['YM','NQ','SPX','US30','NAS100','GER40'].some(x => s.includes(x))) { PIP = 1; PV = 1; }
+    }
+    if (typeof updateRiskPreview === 'function') updateRiskPreview();
+  };
+}
+
+// نقطه سر به سر خودکار (Auto Break-Even) در حالت Replay
+let AUTO_BE_PIPS = (()=>{ try { return +(localStorage.getItem('fx_abep') || 0); } catch(e) { return 0; } })();
+let AUTO_BE_LOCK = (()=>{ try { return +(localStorage.getItem('fx_abel') || 1); } catch(e) { return 1; } })();
+let BE_DONE = false;
+
+const _origTrailTick = typeof trailTick === 'function' ? trailTick : null;
+if (_origTrailTick) {
+  trailTick = function(price) {
+    const p = (typeof curPos === 'function') ? curPos() : (typeof rp !== 'undefined' ? rp.pos : null);
+    if (p && !p.live && AUTO_BE_PIPS > 0 && !BE_DONE) {
+      const d = p.side === 'B' ? 1 : -1;
+      const pSz = (typeof pip === 'function' ? pip() : PIP) || 0.0001;
+      if ((price - p.entry) * d >= AUTO_BE_PIPS * pSz) {
+        const bePx = +(p.entry + d * AUTO_BE_LOCK * pSz).toFixed(typeof DEC === 'number' ? DEC : 5);
+        if (!p.sl || (bePx - p.sl) * d > 0) {
+          p.sl = bePx;
+          BE_DONE = true;
+          if (typeof msg === 'function') msg('نقطه سر به سر خودکار فعال شد');
+        }
+      }
+    }
+    return _origTrailTick(price);
+  };
+}
+
+// بستن جزئی سفارشی (٪ دلخواه) و بستن معاملات سودده / ضررده
+async function closeByMode(mode, pctVal) {
+  const pct = Math.max(10, Math.min(90, +(pctVal || 50)));
+  if (!rp.on && typeof MT5 !== 'undefined' && MT5.ok) {
+    const labelMap = { partial: pct + '% حجم', winners: 'معاملات سودده', losers: 'معاملات ضررده' };
+    if (!confirm('اجرای بستن برای: ' + (labelMap[mode] || mode) + '؟')) return;
+    try {
+      await mt('/api/close_bulk', { mode, pct: pct / 100, symbol: '' });
+      if (typeof flash === 'function') flash('عملیات بستن انجام شد');
+    } catch (e) {
+      if (typeof flash === 'function') flash(e.message);
+    }
+    return;
+  }
+  const p = (typeof rp !== 'undefined') ? rp.pos : null;
+  if (!p) { if (typeof msg === 'function') msg('پوزیشن باز در Replay وجود ندارد'); return; }
+  const pr = (typeof base !== 'undefined' && typeof rp !== 'undefined' && base[rp.i]) ? base[rp.i].close : lastPx();
+  const d = p.side === 'B' ? 1 : -1;
+  const pSz = (typeof pip === 'function' ? pip() : PIP) || 0.0001;
+  const pips = (pr - p.entry) * d / pSz;
+  const pnl = pips * PV * p.lots;
+  if (mode === 'winners' && pnl <= 0) { if (typeof msg === 'function') msg('پوزیشن فعلی در سود نیست'); return; }
+  if (mode === 'losers' && pnl >= 0) { if (typeof msg === 'function') msg('پوزیشن فعلی در ضرر نیست'); return; }
+  if (mode === 'partial') {
+    const clVol = +(p.lots * (pct / 100)).toFixed(2);
+    if (clVol < 0.01 || clVol >= p.lots) { if (typeof msg === 'function') msg('حجم جزئی معتبر نیست'); return; }
+    trades.push({ side: p.side, entry: p.entry, exit: pr, pips: +pips.toFixed(1), pnl: +(pips * PV * clVol).toFixed(2), xt: base[rp.i].time, why: pct + '%' });
+    save();
+    p.lots = +(p.lots - clVol).toFixed(2);
+    BE_DONE = false;
+    if (typeof status === 'function') status();
+    if (typeof buildTrade === 'function') buildTrade();
+  } else if (typeof closePos === 'function') {
+    closePos(pr, mode === 'winners' ? 'WIN' : 'LOSS');
+    if (typeof status === 'function') status();
+    if (typeof buildTrade === 'function') buildTrade();
+  }
+}
+
+// نمایش سقف و کف روزانه و میانگین دامنه روزانه (Daily High/Low & ADR) روی چارت
+let ADR_LINES = [];
+let SHOW_ADR = (()=>{ try { return localStorage.getItem('fx_adr') === '1'; } catch(e) { return false; } })();
+
+function updateADR() {
+  ADR_LINES.forEach(l => { try { candles.removePriceLine(l); } catch(_){} });
+  ADR_LINES = [];
+  if (!SHOW_ADR || !Array.isArray(base) || base.length < 2) return;
+  const last = base[base.length - 1];
+  const curDay = Math.floor(last.time / 86400);
+  const todayBars = base.filter(b => Math.floor(b.time / 86400) === curDay);
+  const prevBars = base.filter(b => Math.floor(b.time / 86400) === curDay - 1);
+  if (!todayBars.length) return;
+  const dHigh = Math.max(...todayBars.map(b => b.high));
+  const dLow = Math.min(...todayBars.map(b => b.low));
+  const pHigh = prevBars.length ? Math.max(...prevBars.map(b => b.high)) : dHigh;
+  const pLow = prevBars.length ? Math.min(...prevBars.map(b => b.low)) : dLow;
+  const pSz = (typeof pip === 'function' ? pip() : PIP) || 0.0001;
+  const adrPips = ((dHigh - dLow) / pSz).toFixed(1);
+  const decV = typeof DEC === 'number' ? DEC : 5;
+  ADR_LINES.push(candles.createPriceLine({ price: dHigh, color: '#10b981', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Day H (' + dHigh.toFixed(decV) + ')' }));
+  ADR_LINES.push(candles.createPriceLine({ price: dLow, color: '#ef4444', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Day L (' + dLow.toFixed(decV) + ')' }));
+  if (prevBars.length) {
+    ADR_LINES.push(candles.createPriceLine({ price: pHigh, color: '#38bdf8', lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: 'Prev H · ADR ' + adrPips + 'p' }));
+    ADR_LINES.push(candles.createPriceLine({ price: pLow, color: '#fb923c', lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: 'Prev L' }));
+  }
+}
+
+const _origRender38 = typeof render === 'function' ? render : null;
+if (_origRender38) {
+  render = function(fit) {
+    const r = _origRender38(fit);
+    updateADR();
+    return r;
+  };
+}
+
+// افزودن کنترل‌های بستن جزئی/سودده/ضررده و نقطه سر به سر در پنل معامله و دکمه ADR در نوار ابزار
+function enhanceTradeAndToolbar38() {
+  const toolsBar = document.getElementById('tools');
+  if (toolsBar && !document.getElementById('adrb')) {
+    const b = document.createElement('button');
+    b.id = 'adrb';
+    b.textContent = 'سقف/کف روز';
+    b.className = SHOW_ADR ? 'on' : '';
+    b.onclick = () => {
+      SHOW_ADR = !SHOW_ADR;
+      b.className = SHOW_ADR ? 'on' : '';
+      try { localStorage.setItem('fx_adr', SHOW_ADR ? '1' : '0'); } catch(_){}
+      updateADR();
+    };
+    toolsBar.appendChild(b);
+  }
+  const trd = document.getElementById('trd');
+  if (trd && !document.getElementById('v38-extra')) {
+    const box = document.createElement('div');
+    box.id = 'v38-extra';
+    box.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px dashed var(--bd);display:flex;flex-direction:column;gap:6px';
+    box.innerHTML = `<div class="row" style="font-size:11.5px">
+      <span class="mut">بستن جزئی ٪:</span>
+      <input id="v38_pct" type="number" min="10" max="90" step="5" value="50" style="width:54px;padding:4px 6px">
+      <button id="v38_cpart" style="padding:4px 8px;font-size:11.5px">بستن درصد</button>
+      <button id="v38_cwin" class="buy" style="padding:4px 8px;font-size:11.5px">بستن سودده‌ها</button>
+      <button id="v38_closs" class="sell" style="padding:4px 8px;font-size:11.5px">بستن ضررده‌ها</button>
+    </div>
+    <div class="row" style="font-size:11.5px">
+      <span class="mut">BE خودکار (پیپ):</span>
+      <input id="v38_bep" type="number" min="0" max="500" step="1" value="${AUTO_BE_PIPS}" style="width:56px;padding:4px 6px">
+      <span class="mut">قفل (پیپ):</span>
+      <input id="v38_bel" type="number" min="-50" max="200" step="0.5" value="${AUTO_BE_LOCK}" style="width:56px;padding:4px 6px">
+      <button id="v38_besave" style="padding:4px 8px;font-size:11.5px">ثبت BE</button>
+    </div>`;
+    trd.appendChild(box);
+    document.getElementById('v38_cpart').onclick = () => closeByMode('partial', document.getElementById('v38_pct').value);
+    document.getElementById('v38_cwin').onclick = () => closeByMode('winners');
+    document.getElementById('v38_closs').onclick = () => closeByMode('losers');
+    document.getElementById('v38_besave').onclick = async () => {
+      AUTO_BE_PIPS = Math.max(0, +(document.getElementById('v38_bep').value || 0));
+      AUTO_BE_LOCK = +(document.getElementById('v38_bel').value || 1);
+      try {
+        localStorage.setItem('fx_abep', String(AUTO_BE_PIPS));
+        localStorage.setItem('fx_abel', String(AUTO_BE_LOCK));
+      } catch(_){}
+      const p = (typeof curPos === 'function') ? curPos() : null;
+      if (p && p.live && p.sl && typeof MT5 !== 'undefined' && MT5.ok) {
+        try {
+          const dist = Math.max(Math.abs(p.entry - p.sl), (+($('slp') && $('slp').value) || 20) * PIP);
+          await mt('/api/trail', { ticket: p.ticket, dist, step: PIP, be_pips: AUTO_BE_PIPS, be_lock_pips: AUTO_BE_LOCK });
+          if (typeof flash === 'function') flash('تریلینگ و نقطه سر به سر روی سرور ثبت شد');
+        } catch(e) {
+          if (typeof flash === 'function') flash(e.message);
+        }
+      } else if (typeof msg === 'function') {
+        msg('تنظیم نقطه سر به سر ذخیره شد');
+      }
+    };
+  }
+}
+
+document.addEventListener('click', () => setTimeout(enhanceTradeAndToolbar38, 60));
+setTimeout(enhanceTradeAndToolbar38, 400);
+
+
+
+// ===================== [ماژول ۷: پیوت‌های روزانه/هفتگی، نمای تمیز، قالب چارت، چیپ حساب، میانبرها و تحلیل ژورنال (v39)] =====================
+let SHOW_PIVOTS = (()=>{ try { return localStorage.getItem('fx_pivots') === '1'; } catch(e) { return false; } })();
+let PIVOT_LINES = [];
+let CLEAN_VIEW = false;
+let CLEAN_SAVED = null;
+
+function updatePivots() {
+  PIVOT_LINES.forEach(l => { try { candles.removePriceLine(l); } catch(_){} });
+  PIVOT_LINES = [];
+  if (!SHOW_PIVOTS || !Array.isArray(base) || base.length < 3) return;
+  const last = base[base.length - 1];
+  const curDay = Math.floor(last.time / 86400);
+  const prevBars = base.filter(b => Math.floor(b.time / 86400) === curDay - 1);
+  if (!prevBars.length) return;
+  const H = Math.max(...prevBars.map(b => b.high));
+  const L = Math.min(...prevBars.map(b => b.low));
+  const C = prevBars[prevBars.length - 1].close;
+  const PP = (H + L + C) / 3;
+  const R1 = 2 * PP - L;
+  const S1 = 2 * PP - H;
+  const R2 = PP + (H - L);
+  const S2 = PP - (H - L);
+  const decV = typeof DEC === 'number' ? DEC : 5;
+  [
+    [R2, '#f97316', 1, 'R2'],
+    [R1, '#22c55e', 1, 'R1'],
+    [PP, '#eab308', 2, 'PP'],
+    [S1, '#ef4444', 1, 'S1'],
+    [S2, '#a855f7', 1, 'S2'],
+  ].forEach(([pr, col, lw, lbl]) => {
+    try {
+      PIVOT_LINES.push(candles.createPriceLine({
+        price: +pr.toFixed(decV),
+        color: col,
+        lineWidth: lw,
+        lineStyle: lbl === 'PP' ? 0 : 2,
+        axisLabelVisible: true,
+        title: lbl + ' (' + pr.toFixed(decV) + ')'
+      }));
+    } catch(_){}
+  });
+}
+
+const _origRender39 = typeof render === 'function' ? render : null;
+if (_origRender39) {
+  render = function(fit) {
+    const r = _origRender39(fit);
+    updatePivots();
+    updateTopAccountChip39();
+    return r;
+  };
+}
+
+function toggleCleanView39() {
+  CLEAN_VIEW = !CLEAN_VIEW;
+  const btn = document.getElementById('cleanb');
+  if (btn) btn.className = CLEAN_VIEW ? 'on' : '';
+  if (CLEAN_VIEW) {
+    CLEAN_SAVED = {
+      drHide: (typeof DR !== 'undefined') ? !!DR.hide : false,
+      adr: !!SHOW_ADR,
+      piv: !!SHOW_PIVOTS
+    };
+    if (typeof DR !== 'undefined') DR.hide = true;
+    SHOW_ADR = false;
+    SHOW_PIVOTS = false;
+    updateADR();
+    updatePivots();
+    if (typeof drawDR === 'function') drawDR();
+    if (typeof msg === 'function') msg('حالت نمایش تمیز چارت فعال شد');
+  } else {
+    if (CLEAN_SAVED) {
+      if (typeof DR !== 'undefined') DR.hide = CLEAN_SAVED.drHide;
+      SHOW_ADR = CLEAN_SAVED.adr;
+      SHOW_PIVOTS = CLEAN_SAVED.piv;
+      updateADR();
+      updatePivots();
+      if (typeof drawDR === 'function') drawDR();
+    }
+    if (typeof msg === 'function') msg('حالت عادی چارت بازگردانده شد');
+  }
+}
+
+// قالب‌های آماده چارت (Chart Templates)
+function getChartTemplates39() {
+  try { return JSON.parse(localStorage.getItem('fx_tpls_v39') || '{}'); } catch(e) { return {}; }
+}
+function saveChartTemplates39(obj) {
+  try { localStorage.setItem('fx_tpls_v39', JSON.stringify(obj)); } catch(_){}
+}
+function openTemplatesModal39() {
+  const dl = $('dlg');
+  if (!dl) return;
+  const tpls = getChartTemplates39();
+  const names = Object.keys(tpls);
+  dl.innerHTML = `<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>قالب‌های چارت</b></div>
+  <p class="mut">ذخیره و اعمال سریع رنگ کندل‌ها، اندیکاتورها و سطوح پیوت/ADR روی هر نماد.</p>
+  <div class="row"><input id="tpl_name" placeholder="نام قالب (مثلاً اسکالپ طلا)" style="flex:1"><button id="tpl_save" class="buy">ذخیره فعلی</button></div>
+  <div id="tpl_list" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${
+    names.length ? names.map(n => `<div class="row" style="justify-content:space-between;border:1px solid var(--bd);padding:6px;border-radius:8px">
+      <b>${n}</b>
+      <div class="row" style="gap:4px;margin:0">
+        <button data-apply="${encodeURIComponent(n)}" style="padding:4px 8px">اعمال</button>
+        <button data-del="${encodeURIComponent(n)}" class="sell" style="padding:4px 8px">حذف</button>
+      </div>
+    </div>`).join('') : '<span class="mut">هنوز قالبی ذخیره نشده است.</span>'
+  }</div>`;
+  dl.style.display = 'block';
+  $('dcl').onclick = () => { dl.style.display = 'none'; };
+  $('tpl_save').onclick = () => {
+    const nm = ($('tpl_name').value || '').trim();
+    if (!nm) { if (typeof flash === 'function') flash('نام قالب را وارد کنید'); return; }
+    const all = getChartTemplates39();
+    all[nm] = {
+      set: Object.assign({}, SET || {}),
+      mas: Array.isArray(MAS) ? JSON.parse(JSON.stringify(MAS)) : [],
+      adr: !!SHOW_ADR,
+      piv: !!SHOW_PIVOTS,
+      tf: TF
+    };
+    saveChartTemplates39(all);
+    openTemplatesModal39();
+    if (typeof flash === 'function') flash('قالب «' + nm + '» ذخیره شد');
+  };
+  dl.querySelectorAll('[data-apply]').forEach(b => {
+    b.onclick = () => {
+      const nm = decodeURIComponent(b.getAttribute('data-apply'));
+      const item = getChartTemplates39()[nm];
+      if (!item) return;
+      if (item.set && typeof SET === 'object') Object.assign(SET, item.set);
+      if (Array.isArray(item.mas) && typeof MAS !== 'undefined') {
+        MAS.length = 0;
+        item.mas.forEach(x => MAS.push(x));
+      }
+      SHOW_ADR = !!item.adr;
+      SHOW_PIVOTS = !!item.piv;
+      try {
+        localStorage.setItem('fx_adr', SHOW_ADR ? '1' : '0');
+        localStorage.setItem('fx_pivots', SHOW_PIVOTS ? '1' : '0');
+        if (typeof save === 'function') save();
+      } catch(_){}
+      if (typeof render === 'function') render(true);
+      dl.style.display = 'none';
+      if (typeof flash === 'function') flash('قالب «' + nm + '» اعمال شد');
+    };
+  });
+  dl.querySelectorAll('[data-del]').forEach(b => {
+    b.onclick = () => {
+      const nm = decodeURIComponent(b.getAttribute('data-del'));
+      const all = getChartTemplates39();
+      delete all[nm];
+      saveChartTemplates39(all);
+      openTemplatesModal39();
+    };
+  });
+}
+
+// داشبورد کوچک حساب و وضعیت پل در نوار بالا
+function updateTopAccountChip39() {
+  const topBar = document.getElementById('top');
+  if (!topBar) return;
+  let chip = document.getElementById('v39_acc_chip');
+  if (!chip) {
+    chip = document.createElement('span');
+    chip.id = 'v39_acc_chip';
+    chip.style.cssText = 'font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--bd);background:#111827;color:#e5e7eb;white-space:nowrap';
+    topBar.appendChild(chip);
+  }
+  const hasMt = (typeof MT5 !== 'undefined' && MT5.ok && MT5.acc);
+  const bridgeTxt = hasMt ? ('پل متصل · EQ:' + Number(MT5.acc.equity || 0).toFixed(0) + ' · FM:' + Number(MT5.acc.free_margin || 0).toFixed(0)) : 'حالت چارت/آفلاین';
+  const lastBar = (Array.isArray(D) && D.length) ? D[D.length - 1] : null;
+  let spTxt = '';
+  if (lastBar && typeof pip === 'function' && pip() > 0) {
+    const rngPips = ((lastBar.high - lastBar.low) / pip()).toFixed(1);
+    spTxt = ' · نوسان کندل: ' + rngPips + 'p';
+  }
+  chip.textContent = bridgeTxt + spTxt;
+}
+
+// ماشین‌حساب مارجین تخمینی و سقف اسپرد در پنل معامله
+function calcEstimatedMargin39(lots) {
+  const l = Math.max(0.01, +(lots || 0.01));
+  const px = (typeof lastPx === 'function' && lastPx() > 0) ? lastPx() : 1.08;
+  const lev = (typeof MT5 !== 'undefined' && MT5.acc && +MT5.acc.leverage > 0) ? +MT5.acc.leverage : 100;
+  const s = String(SYM || '').toUpperCase();
+  if (s.includes('XAU')) return +((l * 100 * px) / lev).toFixed(2);
+  if (s.includes('XAG')) return +((l * 5000 * px) / lev).toFixed(2);
+  if (s.includes('BTC')) return +((l * 1 * px) / lev).toFixed(2);
+  return +((l * 100000) / lev).toFixed(2);
+}
+
+// تحلیل آماری پیشرفته ژورنال با نمودار Equity Curve
+function openJournalStats39() {
+  const dl = $('dlg');
+  if (!dl) return;
+  const list = Array.isArray(trades) ? trades : [];
+  let wins = 0, losses = 0, grossWin = 0, grossLoss = 0, eq = 0;
+  const curve = [0];
+  list.forEach(t => {
+    const p = +(t.pnl || 0);
+    eq += p;
+    curve.push(+eq.toFixed(2));
+    if (p > 0) { wins++; grossWin += p; }
+    else if (p < 0) { losses++; grossLoss += Math.abs(p); }
+  });
+  const tot = wins + losses;
+  const wr = tot ? ((wins / tot) * 100).toFixed(1) : '0.0';
+  const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? '∞' : '0.00');
+  const avgW = wins ? (grossWin / wins).toFixed(2) : '0.00';
+  const avgL = losses ? (grossLoss / losses).toFixed(2) : '0.00';
+
+  // ساخت SVG ساده منحنی رشد سرمایه
+  const w = 320, h = 90;
+  const minV = Math.min(...curve), maxV = Math.max(...curve);
+  const span = (maxV - minV) || 1;
+  const pts = curve.map((v, idx) => {
+    const x = curve.length > 1 ? ((idx / (curve.length - 1)) * (w - 16) + 8) : w / 2;
+    const y = h - 10 - (((v - minV) / span) * (h - 22));
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+
+  dl.innerHTML = `<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>تحلیل آماری ژورنال</b></div>
+  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:8px 0;font-size:12px">
+    <div style="border:1px solid var(--bd);padding:6px;border-radius:8px">نرخ برد (Win Rate): <b>${wr}%</b> (${wins}/${tot})</div>
+    <div style="border:1px solid var(--bd);padding:6px;border-radius:8px">فاکتور سود (PF): <b>${pf}</b></div>
+    <div style="border:1px solid var(--bd);padding:6px;border-radius:8px">میانگین سود: <b style="color:#22c55e">+${avgW}</b></div>
+    <div style="border:1px solid var(--bd);padding:6px;border-radius:8px">میانگین ضرر: <b style="color:#ef4444">-${avgL}</b></div>
+  </div>
+  <div class="mut" style="font-size:11.5px;margin-bottom:4px">منحنی سود/زیان تجمعی (جمع کل: <b>${eq >= 0 ? '+' : ''}${eq.toFixed(2)}</b>)</div>
+  <svg width="100%" viewBox="0 0 ${w} ${h}" style="background:#0b1120;border:1px solid var(--bd);border-radius:8px">
+    <polyline fill="none" stroke="${eq >= 0 ? '#22c55e' : '#ef4444'}" stroke-width="2" points="${pts}"/>
+  </svg>`;
+  dl.style.display = 'block';
+  $('dcl').onclick = () => { dl.style.display = 'none'; };
+}
+
+function enhanceV39UI() {
+  const toolsBar = document.getElementById('tools');
+  if (toolsBar) {
+    if (!document.getElementById('pivb')) {
+      const b = document.createElement('button');
+      b.id = 'pivb';
+      b.textContent = 'پیوت روز';
+      b.className = SHOW_PIVOTS ? 'on' : '';
+      b.onclick = () => {
+        SHOW_PIVOTS = !SHOW_PIVOTS;
+        b.className = SHOW_PIVOTS ? 'on' : '';
+        try { localStorage.setItem('fx_pivots', SHOW_PIVOTS ? '1' : '0'); } catch(_){}
+        updatePivots();
+      };
+      toolsBar.appendChild(b);
+    }
+    if (!document.getElementById('cleanb')) {
+      const b = document.createElement('button');
+      b.id = 'cleanb';
+      b.textContent = 'نمای تمیز';
+      b.onclick = toggleCleanView39;
+      toolsBar.appendChild(b);
+    }
+    if (!document.getElementById('tplb')) {
+      const b = document.createElement('button');
+      b.id = 'tplb';
+      b.textContent = 'قالب‌ها';
+      b.onclick = openTemplatesModal39;
+      toolsBar.appendChild(b);
+    }
+    if (!document.getElementById('jstatb')) {
+      const b = document.createElement('button');
+      b.id = 'jstatb';
+      b.textContent = 'آمار ژورنال';
+      b.onclick = openJournalStats39;
+      toolsBar.appendChild(b);
+    }
+  }
+
+  const trd = document.getElementById('trd');
+  if (trd && !document.getElementById('v39-margin-box')) {
+    const mBox = document.createElement('div');
+    mBox.id = 'v39-margin-box';
+    mBox.style.cssText = 'margin-top:6px;padding:6px 8px;border-radius:8px;background:#0f172a;border:1px solid var(--bd);font-size:11.5px';
+    const refreshM = () => {
+      const lotsEl = document.getElementById('lots');
+      const lVal = lotsEl ? +(lotsEl.value || 0.01) : 0.01;
+      const estM = calcEstimatedMargin39(lVal);
+      mBox.innerHTML = 'مارجین تخمینی حجم (' + lVal + ' لات): <b>$' + estM + '</b> · میانبر دسکتاپ: <code>G</code> انتهای چارت، <code>Esc</code> بستن پنجره';
+    };
+    refreshM();
+    trd.appendChild(mBox);
+    const lotsInp = document.getElementById('lots');
+    if (lotsInp) lotsInp.addEventListener('input', refreshM);
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (e.key === 'Escape') {
+    const dl = $('dlg');
+    if (dl && dl.style.display === 'block') dl.style.display = 'none';
+  } else if (e.key === 'g' || e.key === 'G') {
+    if (typeof goEnd === 'function') goEnd();
+  }
+});
+
+document.addEventListener('click', () => setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 70));
+setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
+
 </script>
 </body>
 </html>

@@ -281,6 +281,9 @@ def stream():
 @app.post("/api/order")
 def order():
     g = guard()
+    _sp_err = _check_spread_guard(d.get("symbol"))
+    if _sp_err:
+        return jsonify(error=_sp_err), 409
     if g:
         return jsonify(error=g), 403
     d = request.get_json(force=True)
@@ -342,6 +345,91 @@ def close():
     except Exception:
         MANUAL.pop(k, None)
         raise
+
+
+
+MAX_SPREAD_CFG = _load("max_spread.json", {"enabled": False, "max_pips": 0.0, "by_symbol": {}})
+
+@app.get("/api/max_spread")
+def api_get_max_spread():
+    return jsonify(MAX_SPREAD_CFG)
+
+@app.post("/api/max_spread")
+def api_set_max_spread():
+    d = request.get_json(force=True) or {}
+    MAX_SPREAD_CFG["enabled"] = bool(d.get("enabled", MAX_SPREAD_CFG.get("enabled", False)))
+    if "max_pips" in d:
+        MAX_SPREAD_CFG["max_pips"] = max(0.0, float(d["max_pips"] or 0))
+    if isinstance(d.get("by_symbol"), dict):
+        MAX_SPREAD_CFG["by_symbol"] = {str(k).upper(): max(0.0, float(v or 0)) for k, v in d["by_symbol"].items()}
+    _save("max_spread.json", MAX_SPREAD_CFG)
+    return jsonify(ok=1, cfg=MAX_SPREAD_CFG)
+
+def _check_spread_guard(sym):
+    if not MAX_SPREAD_CFG.get("enabled"):
+        return None
+    s_up = str(sym or "").upper()
+    lim = MAX_SPREAD_CFG.get("by_symbol", {}).get(s_up)
+    if not lim or lim <= 0:
+        lim = float(MAX_SPREAD_CFG.get("max_pips") or 0)
+    if lim <= 0:
+        return None
+    try:
+        info = BE.symbol_info(sym)
+        if not info:
+            return None
+        pip_sz = _pipsize(info) or 0.0001
+        sp_pts = float(info.get("spread") or 0)
+        pt = float(info.get("point") or (10 ** (-int(info.get("digits") or 5))))
+        sp_pips = (sp_pts * pt) / pip_sz
+        if sp_pips > lim:
+            return f"اسپرد فعلی ({sp_pips:.1f} پیپ) از سقف مجاز ({lim:.1f} پیپ) بیشتر است"
+    except Exception:
+        pass
+    return None
+
+@app.post("/api/close_bulk")
+def close_bulk():
+    g = guard()
+    if g:
+        return jsonify(error=g), 403
+    d = request.get_json(force=True) or {}
+    mode = str(d.get("mode") or "all").lower()  # all | winners | losers | partial
+    sym_filter = str(d.get("symbol") or "").strip()
+    ps, _ = BE.positions()
+    closed = []
+    for p in ps:
+        if sym_filter and p.get("symbol") != sym_filter:
+            continue
+        pnl = float(p.get("profit") or 0)
+        if mode == "winners" and pnl <= 0:
+            continue
+        if mode == "losers" and pnl >= 0:
+            continue
+        vol = None
+        if mode == "partial":
+            pct = max(0.05, min(0.95, float(d.get("pct") or 0.5)))
+            info = BE.symbol_info(p["symbol"]) or {}
+            step = float(info.get("volume_step") or 0.01)
+            vmin = float(info.get("volume_min") or 0.01)
+            vol = round(round((float(p["lots"]) * pct) / step) * step, 3 if step < 0.01 else 2)
+            if vol < vmin or vol >= float(p["lots"]):
+                continue
+        k = (BE.name.lower(), int(p["ticket"]))
+        MANUAL[k] = time.time()
+        try:
+            res = BE.close(int(p["ticket"]), vol)
+            closed.append({"ticket": p["ticket"], "volume": vol or p["lots"], "res": res})
+        except Exception:
+            MANUAL.pop(k, None)
+    if mode == "all" and not sym_filter:
+        os_, _ = BE.orders()
+        for o in os_:
+            try:
+                BE.cancel(int(o["ticket"]))
+            except Exception:
+                pass
+    return jsonify(ok=1, closed=closed)
 
 
 @app.get("/api/symbols")
@@ -961,7 +1049,9 @@ CLOSED_TRAIL = set()
 @app.get("/api/trail")
 def trail_list():
     pf = BE.name.lower()
-    return jsonify([dict(ticket=t["ticket"], dist=t["dist"], symbol=t.get("symbol")) for t in TRAILS if t["pf"] == pf])
+    return jsonify([dict(ticket=t["ticket"], dist=t["dist"], step=t.get("step"),
+                         be_pips=t.get("be_pips", 0), be_lock_pips=t.get("be_lock_pips", 1),
+                         symbol=t.get("symbol")) for t in TRAILS if t["pf"] == pf])
 
 
 @app.post("/api/trail")
@@ -979,10 +1069,15 @@ def trail_set():
     if not p["sl"]:
         return jsonify(error="اول برای معامله SL بگذارید"), 400
     pf = BE.name.lower()
-    step = float(d.get("step") or 0) or dist * 0.1
+    info = BE.symbol_info(p["symbol"]) or {}
+    pip_sz = _pipsize(info) if info else 0.0001
+    step = float(d.get("step") or 0) or max(pip_sz, dist * 0.1)
+    be_trigger_pips = max(0.0, float(d.get("be_pips") or 0))
+    be_lock_pips = float(d.get("be_lock_pips") or 1.0)
     with trlock:
         TRAILS[:] = [t for t in TRAILS if not (t["pf"] == pf and t["ticket"] == ticket)]
-        TRAILS.append(dict(pf=pf, ticket=ticket, symbol=p["symbol"], dist=dist, step=step, since=int(time.time())))
+        TRAILS.append(dict(pf=pf, ticket=ticket, symbol=p["symbol"], dist=dist, step=step,
+                           be_pips=be_trigger_pips, be_lock_pips=be_lock_pips, since=int(time.time())))
         _save("trails.json", TRAILS)
     return jsonify(ok=1)
 
@@ -996,7 +1091,34 @@ def trail_del():
     return jsonify(ok=1)
 
 
+
+_LAST_BRIDGE_ONLINE = None
+def _bridge_health_step():
+    global _LAST_BRIDGE_ONLINE
+    online = False
+    for _, b in list(BACKENDS.items()):
+        try:
+            if b.account() is not None:
+                online = True
+                break
+        except Exception:
+            pass
+    if _LAST_BRIDGE_ONLINE is None:
+        _LAST_BRIDGE_ONLINE = online
+        return
+    if online != _LAST_BRIDGE_ONLINE:
+        _LAST_BRIDGE_ONLINE = online
+        if _tg_on("notify_close"):
+            if online:
+                tg_send("✅ <b>اتصال پل به ترمینال معاملاتی برقرار شد</b>")
+            else:
+                tg_send("⚠️ <b>هشدار: اتصال پل به ترمینال معاملاتی یا اینترنت قطع شد</b>")
+
 def trail_step():
+    try:
+        _bridge_health_step()
+    except Exception:
+        pass
     for k, b in list(BACKENDS.items()):
         rules = [t for t in TRAILS if t["pf"] == k]
         if not rules:
@@ -1027,9 +1149,21 @@ def trail_step():
                     d = 1 if p["side"] == "B" else -1
                     price = t["bid"] if d == 1 else t["ask"]
                     info = b.symbol_info(p["symbol"])
-                    ns = round(price - d * r["dist"], info["digits"] if info else 5)
-                    if (ns - p["sl"]) * d > r["step"]:
-                        b.modify(p["ticket"], ns, p["tp"] or 0)
+                    dg = info["digits"] if info else 5
+                    pip_sz = _pipsize(info) if info else 0.0001
+                    be_pips = float(r.get("be_pips") or 0)
+                    be_lock = float(r.get("be_lock_pips") or 1.0)
+                    cand_sl = None
+                    if be_pips > 0 and (price - p["price"]) * d >= be_pips * pip_sz:
+                        be_price = round(p["price"] + d * be_lock * pip_sz, dg)
+                        if (be_price - p["sl"]) * d > 0:
+                            cand_sl = be_price
+                    tr_price = round(price - d * r["dist"], dg)
+                    base_sl = cand_sl if cand_sl is not None else p["sl"]
+                    if (tr_price - base_sl) * d > r["step"]:
+                        cand_sl = tr_price
+                    if cand_sl is not None and (cand_sl - p["sl"]) * d > 0:
+                        b.modify(p["ticket"], cand_sl, p["tp"] or 0)
                 except BErr as e:
                     r["retry"] = time.time() + 10
                     if not r.get("logged"):
