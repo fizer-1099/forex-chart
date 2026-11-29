@@ -1011,7 +1011,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v42'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v43'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -3471,6 +3471,117 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
       }, true);
     }
   }, 500);
+})();
+
+
+
+// ===================== [ماژول ۱۱: اصلاح قطعی منوی فعال، کوچک‌سازی و انتقال وضعیت/اندیکاتور به چپ و وسط‌چینی چارت v43] =====================
+(function(){
+  const style = document.createElement('style');
+  style.id = 'v43_style';
+  style.textContent = `
+    /* ۱. رنگ واضح گزینه‌های فعال در منوی کناری (مخصوصاً + سطح افقی) */
+    #dlg button.tl.v43-on,
+    button.v43-on {
+      background: #16a34a !important;
+      color: #ffffff !important;
+      border-color: #15803d !important;
+      font-weight: 700 !important;
+    }
+
+    /* ۲. کوچک کردن و بردن نوار وضعیت و اندیکاتورها به سمت چپ */
+    #v40_subbar {
+      justify-content: flex-start !important;
+      gap: 4px !important;
+      padding: 2px 6px !important;
+    }
+    #v39_acc_chip {
+      font-size: 9.5px !important;
+      padding: 1px 6px !important;
+      line-height: 1.3 !important;
+      max-width: 68vw !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    #active-pills-wrap {
+      justify-content: flex-start !important;
+      padding: 2px 6px !important;
+      gap: 4px !important;
+    }
+    #active-pills {
+      flex: 0 1 auto !important;
+    }
+    .ind-pill {
+      font-size: 9.5px !important;
+      padding: 1px 6px !important;
+    }
+    #v40_ind_tog, #v41_hide_all_bars {
+      font-size: 9.5px !important;
+      padding: 1px 6px !important;
+      min-height: 0 !important;
+      height: auto !important;
+    }
+    #v41_bars_collapsed {
+      left: 6px !important;
+      right: auto !important;
+      top: 52px !important;
+      font-size: 9.5px !important;
+      padding: 2px 7px !important;
+    }
+  `;
+  const prevSt = document.getElementById('v43_style');
+  if (prevSt) prevSt.remove();
+  document.head.appendChild(style);
+
+  // ۳. هایلایت کردن گزینه فعال در منو هر بار که منو باز می‌شود
+  if (typeof openMenu === 'function') {
+    const baseOpenMenu = openMenu;
+    openMenu = function() {
+      baseOpenMenu();
+      const dl = document.getElementById('dlg');
+      if (!dl) return;
+      dl.querySelectorAll('button.tl').forEach((btn) => {
+        const txt = (btn.textContent || '').trim();
+        btn.classList.remove('v43-on');
+        if (txt.includes('سطح افقی')) {
+          if (typeof lvlMode !== 'undefined' && lvlMode) {
+            btn.classList.add('v43-on');
+            btn.textContent = '✓ سطح افقی (فعال)';
+          } else {
+            btn.textContent = '+ سطح افقی (غیرفعال)';
+          }
+        } else if (txt.includes('Replay') && typeof rp !== 'undefined' && rp && rp.on) {
+          btn.classList.add('v43-on');
+        } else if (txt.includes('اتصال MT4') && typeof MT5 !== 'undefined' && MT5 && MT5.ok) {
+          btn.classList.add('v43-on');
+        } else if (txt.includes('قیمت زنده') && ((typeof MT5 !== 'undefined' && MT5.ok) || (typeof LIVE !== 'undefined' && LIVE))) {
+          btn.classList.add('v43-on');
+        } else if (txt.includes('محافظ اخبار') && typeof NGS !== 'undefined' && NGS && NGS.enabled) {
+          btn.classList.add('v43-on');
+        }
+      });
+    };
+  }
+
+  // ۴. تنظیم مقیاس عمودی چارت تا کندل‌ها در وسط صفحه قرار بگیرند
+  function fixChartCenter() {
+    try {
+      if (typeof chart !== 'undefined' && chart) {
+        chart.priceScale('right').applyOptions({
+          autoScale: true,
+          scaleMargins: { top: 0.18, bottom: 0.18 }
+        });
+      }
+      if (typeof candles !== 'undefined' && candles) {
+        candles.priceScale().applyOptions({
+          autoScale: true,
+          scaleMargins: { top: 0.18, bottom: 0.18 }
+        });
+      }
+    } catch (_) {}
+  }
+  fixChartCenter();
+  setInterval(fixChartCenter, 1500);
 })();
 
 </script>
