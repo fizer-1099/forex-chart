@@ -3558,6 +3558,34 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
   
 })();
 
+
+
+// ===================== [اصلاح Crosshair و پیام خطای HTML در AI] =====================
+(function(){
+  try {
+    if (typeof chart !== 'undefined' && chart) {
+      chart.applyOptions({
+        crosshair: {
+          vertLine: { visible: false, labelVisible: false },
+          horzLine: { visible: false, labelVisible: false }
+        }
+      });
+    }
+  } catch (_) {}
+
+  setInterval(() => {
+    const dl = document.getElementById('dlg');
+    if (!dl) return;
+    [...dl.querySelectorAll('div')].forEach((d) => {
+      const t = d.textContent || '';
+      if (t.includes('<!DOCTYPE') && !d.dataset.v44Fixed) {
+        d.dataset.v44Fixed = '1';
+        d.textContent = '✗ خطای سرور/آدرس: به جای JSON یک صفحه HTML دریافت شد (آدرس Base URL یا مسیر سرور را بررسی کنید).';
+      }
+    });
+  }, 500);
+})();
+
 </script>
 </body>
 </html>
