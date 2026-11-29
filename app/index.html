@@ -1011,7 +1011,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v40'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v41'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -3194,6 +3194,192 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
 
   setInterval(() => { relocateTopChip(); enhanceDrawingPanelMT(); }, 700);
   setTimeout(() => { relocateTopChip(); enhanceDrawingPanelMT(); }, 250);
+})();
+
+
+
+// ===================== [ماژول ۹: رفع خطای تست AI، رنگ گزینه‌های فعال، مخفی‌سازی کامل نوارها و ابزارهای سریع v41] =====================
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `
+    .v41-active-item {
+      background: color-mix(in srgb, var(--ac) 16%, var(--surf)) !important;
+      border-color: var(--ac) !important;
+      color: var(--fg) !important;
+      font-weight: 700 !important;
+      box-shadow: inset 3px 0 0 var(--ac);
+    }
+    #v41_bars_collapsed.hidden { display: none !important; }
+    #v41_bars_collapsed {
+      position: fixed;
+      top: 56px;
+      right: 8px;
+      z-index: 35;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      border-radius: 999px;
+      background: var(--surf);
+      border: 1px solid var(--ac);
+      color: var(--fg);
+      box-shadow: 0 2px 8px rgba(0,0,0,.18);
+    }
+    .v41-hide-topbars #v40_subbar,
+    .v41-hide-topbars #active-pills-wrap {
+      display: none !important;
+    }
+    .v41-quick-float {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 6px;
+      background: var(--bg);
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      margin-top: 6px;
+    }
+    .v41-quick-float button.active-tool {
+      background: var(--ac) !important;
+      color: #fff !important;
+      border-color: var(--ac) !important;
+      font-weight: 700;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // ۱. مشخص کردن رنگ گزینه‌های فعال در منو و پنل‌ها
+  const _origOpenMenu = typeof openMenu === 'function' ? openMenu : null;
+  if (_origOpenMenu) {
+    openMenu = function() {
+      _origOpenMenu();
+      const dl = document.getElementById('dlg');
+      if (!dl) return;
+      const btns = dl.querySelectorAll('button.tl');
+      btns.forEach((b) => {
+        const tx = b.textContent || '';
+        const isOn =
+          (tx.includes('Replay') && typeof rp !== 'undefined' && rp && rp.on) ||
+          (tx.includes('اتصال MT4') && typeof MT5 !== 'undefined' && MT5 && MT5.ok) ||
+          (tx.includes('قیمت زنده') && ((typeof MT5 !== 'undefined' && MT5.ok) || (typeof LIVE !== 'undefined' && LIVE))) ||
+          (tx.includes('تحلیل هوشمند') && typeof MT5 !== 'undefined' && MT5 && MT5.ok && MT5.acc && MT5.acc.ai !== false);
+        if (isOn) b.classList.add('v41-active-item');
+      });
+    };
+  }
+
+  // رنگ فعال برای دکمه‌های نوار ابزار پایین/پنل‌ها وقتی باز یا روشن هستند
+  setInterval(() => {
+    document.querySelectorAll('#tools button[data-p], #tfs button, #dr button').forEach((b) => {
+      if (b.dataset && b.dataset.p) {
+        const pn = document.getElementById(b.dataset.p);
+        if (pn && pn.classList.contains('show')) b.classList.add('v41-active-item');
+        else b.classList.remove('v41-active-item');
+      }
+    });
+    document.querySelectorAll('#v40_mt_tools [data-qt]').forEach((b) => {
+      if (typeof DR !== 'undefined' && DR.tool === b.getAttribute('data-qt')) b.classList.add('active-tool');
+      else b.classList.remove('active-tool');
+    });
+  }, 400);
+
+  // ۲. دکمه مخفی‌سازی کامل نوار پل متصل و اندیکاتورها با بازگشت سریع (فلش/چیپ کوچک در گوشه)
+  function setupBarsToggle() {
+    if (document.getElementById('v41_bars_collapsed')) return;
+    const expandBtn = document.createElement('button');
+    expandBtn.id = 'v41_bars_collapsed';
+    expandBtn.className = 'hidden';
+    expandBtn.textContent = '▾ نوار وضعیت و اندیکاتورها';
+    document.body.appendChild(expandBtn);
+
+    const setHidden = (h) => {
+      document.body.classList.toggle('v41-hide-topbars', !!h);
+      expandBtn.classList.toggle('hidden', !h);
+      try { localStorage.setItem('fx_v41_hide_bars', h ? '1' : '0'); } catch(_){}
+    };
+    expandBtn.onclick = () => setHidden(false);
+
+    const injectHideBtn = () => {
+      const sub = document.getElementById('v40_subbar');
+      if (sub && !document.getElementById('v41_hide_all_bars')) {
+        const hb = document.createElement('button');
+        hb.id = 'v41_hide_all_bars';
+        hb.textContent = '▴ مخفی';
+        hb.style.cssText = 'padding:1px 7px;font-size:10.5px;flex:none;margin-right:auto';
+        hb.onclick = () => setHidden(true);
+        sub.appendChild(hb);
+      }
+    };
+    injectHideBtn();
+    setInterval(injectHideBtn, 1000);
+    if (localStorage.getItem('fx_v41_hide_bars') === '1') setHidden(true);
+  }
+
+  // ۳. بهبود پیام و رفتار تست اتصال هوش مصنوعی در صورت خطای Failed to fetch
+  function improveAITestError() {
+    const dl = document.getElementById('dlg');
+    if (!dl) return;
+    const allBtns = [...dl.querySelectorAll('button')];
+    const testBtn = allBtns.find(b => (b.textContent || '').includes('تست اتصال'));
+    if (testBtn && !testBtn.dataset.v41Bound) {
+      testBtn.dataset.v41Bound = '1';
+      testBtn.addEventListener('click', () => {
+        setTimeout(() => {
+          const stBox = [...dl.querySelectorAll('div')].find(d => (d.textContent || '').includes('Failed to fetch'));
+          if (stBox && !(stBox.dataset.v41Hint)) {
+            stBox.dataset.v41Hint = '1';
+            const mtConnected = (typeof MT5 !== 'undefined' && MT5 && MT5.ok);
+            stBox.innerHTML = '✗ خطای اتصال (Failed to fetch): ' + (mtConnected
+              ? 'پل VPS متصل است اما پاسخ AI نگرفت؛ آدرس Base URL (مثلاً https://netarz.ir/api/ai/v1) و دسترسی اینترنت/IP ایران در VPS را چک کنید.'
+              : 'ابتدا اتصال MT4/MT5 (پل VPS) را برقرار کنید یا مطمئن شوید آدرس VPS در دسترس است.');
+          }
+        }, 450);
+      });
+    }
+  }
+
+  // ۴. دکمه‌های سریع و راحت‌تر در پنل ترسیم (حذف فوری انتخاب‌شده، خط افقی/عمودی سریع، و خروج سریع از حالت ترسیم)
+  function enhanceQuickDrawActions() {
+    const dr = document.getElementById('dr');
+    if (!dr || document.getElementById('v41_quick_actions')) return;
+    const box = document.createElement('div');
+    box.id = 'v41_quick_actions';
+    box.className = 'v41-quick-float';
+    box.innerHTML = `
+      <button id="v41_del_sel" class="sell">🗑 حذف خط انتخاب‌شده</button>
+      <button id="v41_clear_tool">✋ حرکت چارت (قطع ابزار)</button>
+      <span class="mut" style="font-size:11px;align-self:center">نکته: خط را لمس کنید تا انتخاب شود، سپس با انگشت بکشید یا ضخامت/رنگ را عوض کنید.</span>
+    `;
+    dr.appendChild(box);
+
+    document.getElementById('v41_del_sel').onclick = () => {
+      if (typeof DR === 'undefined' || DR.sel == null) {
+        if (typeof flash === 'function') flash('ابتدا یک خط یا شیء روی چارت لمس کنید');
+        return;
+      }
+      DR.items.splice(DR.sel, 1);
+      DR.sel = null;
+      DR.grab = 0;
+      if (typeof saveState === 'function') saveState();
+      if (typeof drawPrim !== 'undefined' && drawPrim.rq) drawPrim.rq();
+      if (typeof flash === 'function') flash('شیء انتخاب‌شده حذف شد');
+    };
+
+    document.getElementById('v41_clear_tool').onclick = () => {
+      if (typeof DR !== 'undefined') {
+        DR.tool = null;
+        DR.pend = null;
+        DR.grab = 0;
+      }
+      if ($('dtl')) $('dtl').textContent = '';
+      if ($('info')) $('info').textContent = 'حالت حرکت چارت فعال است';
+      if (typeof drawPrim !== 'undefined' && drawPrim.rq) drawPrim.rq();
+    };
+  }
+
+  setupBarsToggle();
+  setInterval(() => {
+    improveAITestError();
+    enhanceQuickDrawActions();
+  }, 600);
 })();
 
 </script>
