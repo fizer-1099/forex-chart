@@ -1011,7 +1011,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v44'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v45'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -3584,6 +3584,94 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
       }
     });
   }, 500);
+})();
+
+
+
+// ===================== [اصلاح قفل اسکرول افقی چارت و رنگ واضح دکمه‌های فعال منو v45] =====================
+(function(){
+  const st = document.createElement('style');
+  st.id = 'v45_style';
+  st.textContent = `
+    #dlg button.tl.v45-active,
+    button.v45-active {
+      background: #15803d !important;
+      color: #ffffff !important;
+      border: 2px solid #86efac !important;
+      font-weight: 700 !important;
+    }
+    #dlg button.tl.v45-inactive {
+      opacity: 0.92;
+    }
+  `;
+  const oldSt = document.getElementById('v45_style');
+  if (oldSt) oldSt.remove();
+  document.head.appendChild(st);
+
+  // ۱. اطمینان از فعال ماندن اسکرول و زوم افقی چارت در تمام زمان‌ها
+  function unlockHorizontalScroll() {
+    try {
+      if (typeof chart !== 'undefined' && chart) {
+        chart.applyOptions({
+          handleScroll: {
+            mouseWheel: true,
+            pressedMouseMove: true,
+            horzTouchDrag: true,
+            vertTouchDrag: true
+          },
+          handleScale: {
+            axisPressedMouseMove: true,
+            mouseWheel: true,
+            pinch: true
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  unlockHorizontalScroll();
+  setInterval(unlockHorizontalScroll, 1000);
+
+  // آزاد کردن قفل در صورت رها شدن لمس یا ماوس
+  ['touchend', 'touchcancel', 'mouseup', 'pointerup', 'pointercancel'].forEach((ev) => {
+    window.addEventListener(ev, () => {
+      setTimeout(unlockHorizontalScroll, 30);
+    }, { passive: true });
+  });
+
+  // ۲. مشخص کردن دقیق وضعیت فعال/غیرفعال در منوی کناری
+  if (typeof openMenu === 'function') {
+    const _openMenuV45 = openMenu;
+    openMenu = function() {
+      _openMenuV45();
+      const dl = document.getElementById('dlg');
+      if (!dl) return;
+      dl.querySelectorAll('button.tl').forEach((btn) => {
+        const raw = (btn.textContent || '').trim();
+        btn.classList.remove('v45-active', 'v45-inactive');
+
+        let isActive = false;
+        if (raw.includes('سطح افقی')) {
+          isActive = (typeof lvlMode !== 'undefined' && !!lvlMode);
+          btn.textContent = isActive ? '✓ [فعال] + سطح افقی' : '○ [غیرفعال] + سطح افقی';
+        } else if (raw.includes('Replay')) {
+          isActive = (typeof rp !== 'undefined' && !!(rp && rp.on));
+          btn.textContent = isActive ? '✓ [فعال] Replay' : '○ Replay';
+        } else if (raw.includes('محافظ اخبار')) {
+          isActive = (typeof NGS !== 'undefined' && !!(NGS && NGS.enabled));
+          btn.textContent = isActive ? '✓ [فعال] محافظ اخبار مهم' : '○ محافظ اخبار مهم';
+        } else if (raw.includes('اتصال MT4') || raw.includes('MT4 / MT5')) {
+          isActive = (typeof MT5 !== 'undefined' && !!(MT5 && MT5.ok));
+        } else if (raw.includes('قیمت زنده')) {
+          isActive = ((typeof MT5 !== 'undefined' && MT5.ok) || (typeof LIVE !== 'undefined' && !!LIVE));
+        } else if (raw.includes('تمام‌صفحه')) {
+          isActive = !!document.fullscreenElement;
+        }
+
+        btn.classList.add(isActive ? 'v45-active' : 'v45-inactive');
+      });
+    };
+  }
 })();
 
 </script>
