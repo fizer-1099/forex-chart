@@ -3674,6 +3674,42 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
   }
 })();
 
+
+
+// ===================== [نمایش قطعی وضعیت فعال/غیرفعال دکمه سطح افقی در منو] =====================
+(function(){
+  const s = document.createElement('style');
+  s.id = 'lvl_menu_fix_style';
+  s.textContent = `
+    #dlg button.lvl-is-on {
+      background: #16a34a !important;
+      color: #ffffff !important;
+      border: 2px solid #14532d !important;
+      font-weight: 700 !important;
+    }
+  `;
+  const old = document.getElementById('lvl_menu_fix_style');
+  if (old) old.remove();
+  document.head.appendChild(s);
+
+  function refreshLevelMenuButton() {
+    const dl = document.getElementById('dlg');
+    if (!dl || dl.style.display === 'none') return;
+    const isOn = (typeof lvlMode !== 'undefined') && !!lvlMode;
+    dl.querySelectorAll('button').forEach((b) => {
+      const t = (b.textContent || '').trim();
+      if (t.includes('سطح افقی')) {
+        b.classList.toggle('lvl-is-on', isOn);
+        const baseLabel = '+ سطح افقی';
+        b.textContent = isOn ? ('✓ ' + baseLabel + ' — فعال') : baseLabel;
+      }
+    });
+  }
+
+  setInterval(refreshLevelMenuButton, 250);
+  document.addEventListener('click', () => setTimeout(refreshLevelMenuButton, 50), true);
+})();
+
 </script>
 </body>
 </html>
