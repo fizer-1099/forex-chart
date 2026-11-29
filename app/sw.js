@@ -1,10 +1,19 @@
-const C='fx-v1';
+const C='fx-v37';
 self.addEventListener('install',e=>{self.skipWaiting()});
-self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
+self.addEventListener('activate',e=>{
+  e.waitUntil(
+    caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>clients.claim())
+  );
+});
 self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
-  if(e.request.method!=='GET'||u.pathname.startsWith('/api')||u.hostname.includes('twelvedata'))return;
-  e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)));
+  if(e.request.method!=='GET'||u.pathname.startsWith('/api')||u.pathname.endsWith('/config.js')||u.hostname.includes('twelvedata'))return;
+  e.respondWith(
+    fetch(e.request).then(r=>{
+      if(r&&r.status===200){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c)).catch(()=>{});}
+      return r;
+    }).catch(()=>caches.match(e.request))
+  );
 });
 self.addEventListener('push',e=>{
   const d=e.data?e.data.json():{title:'Alert',body:''};

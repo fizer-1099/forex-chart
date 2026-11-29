@@ -25,6 +25,12 @@ jobs:
           F=node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js
           if [ -f "$F" ]; then cp "$F" app/lw.js && node tools/vendor-lw.js app/index.html; else echo "chart library not found; using CDN"; fi
       - run: npx cap add android && npx cap sync android
+      - name: Configure Android network permissions
+        run: |
+          MF=android/app/src/main/AndroidManifest.xml
+          if [ -f "$MF" ]; then
+            node -e 'const fs=require("fs"),p=process.argv[1];let s=fs.readFileSync(p,"utf8");if(!s.includes("usesCleartextTraffic"))s=s.replace("<application","<application android:usesCleartextTraffic=\"true\"");fs.writeFileSync(p,s);' "$MF"
+          fi
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - name: Publish release
         env:

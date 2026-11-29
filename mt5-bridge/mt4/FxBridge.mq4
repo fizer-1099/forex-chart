@@ -137,7 +137,7 @@ void PostResult(string id, bool last, string body)
    string path = "/ea/result?id=" + id + "&last=" + (last ? "1" : "0");
    for(int i = 0; i < 3; i++)
      {
-      if(Post(path, body, resp, 30000) == 200)
+      if(Post(path, body, resp, 12000) == 200)
          return;
       Sleep(200);
      }

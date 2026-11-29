@@ -293,8 +293,9 @@ def order():
         return jsonify(error="حد ضرر (SL) الزامی است"), 400
     if lots > MAX_LOT:
         return jsonify(error=f"حجم بیشتر از سقف MAX_LOT={MAX_LOT} است"), 400
-    step = info["volume_step"]
-    lots = round(round(lots / step) * step, 2)
+    step = info["volume_step"] or 0.01
+    dec = 3 if step < 0.01 else 2
+    lots = round(round(lots / step) * step, dec)
     if lots < info["volume_min"] or lots > info["volume_max"]:
         return jsonify(error="حجم نامعتبر"), 400
     t = BE.tick(sym)
@@ -398,19 +399,25 @@ def cancel():
 
 # ===================== اخبار، تقویم اقتصادی و تحلیل هوشمند =====================
 CACHE = {}
+cache_lock = threading.Lock()
 
 
 def cached(key, ttl, fn):
-    h = CACHE.get(key)
-    if h and time.time() - h[0] < ttl:
-        return h[1]
+    with cache_lock:
+        h = CACHE.get(key)
+        if h and time.time() - h[0] < ttl:
+            return h[1]
     try:
         v = fn()
     except Exception:
-        if h:  # اگر دریافت جدید شکست خورد، نسخه قبلی را بده
+        if h:
             return h[1]
         raise
-    CACHE[key] = (time.time(), v)
+    with cache_lock:
+        CACHE[key] = (time.time(), v)
+        if len(CACHE) > 256:
+            for ok, _ in sorted(CACHE.items(), key=lambda x: x[1][0])[:64]:
+                CACHE.pop(ok, None)
     return v
 
 
@@ -548,7 +555,7 @@ def call_claude(prompt):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise RuntimeError("ANTHROPIC_API_KEY روی VPS تنظیم نشده است (فایل run.bat)")
-    body = _json.dumps({"model": os.environ.get("AI_MODEL", "claude-sonnet-5-5"), "max_tokens": 4500,
+    body = _json.dumps({"model": os.environ.get("AI_MODEL", "claude-sonnet-4-5"), "max_tokens": 4500,
                         "messages": [{"role": "user", "content": prompt}]}).encode()
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
@@ -749,7 +756,7 @@ def ai_conf():
     prov = (f.get("provider") or os.environ.get("AI_PROVIDER") or "anthropic").lower()
     key = f.get("key") or os.environ.get("AI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or ""
     base = f.get("base_url") or os.environ.get("AI_BASE_URL") or ""
-    model = f.get("model") or os.environ.get("AI_MODEL") or ("claude-sonnet-5-5" if prov == "anthropic" else "")
+    model = f.get("model") or os.environ.get("AI_MODEL") or ("claude-sonnet-4-5" if prov == "anthropic" else "")
     return dict(provider=prov, key=key, base_url=base, model=model)
 
 
@@ -800,8 +807,9 @@ def aiconfig_set():
     if d.get("key"):
         cur["key"] = str(d["key"]).strip()
     _save("ai.json", cur)
-    for k in [k for k in CACHE if str(k).startswith("ai|")]:
-        del CACHE[k]
+    with cache_lock:
+        for k in [k for k in list(CACHE) if str(k).startswith("ai|")]:
+            CACHE.pop(k, None)
     return aiconfig_get()
 
 
@@ -1343,6 +1351,9 @@ def _ema_check(b, sym, tfk, cfg, baseline):
         if row[3] <= lvl + buf and row[2] >= lvl - buf:
             _ema_alert(b, sym, tfk, f"{kind}{per}", lvl, bt, row, baseline, digits)
     EMA_SEEN[(sym, tfk)] = bt
+    if len(EMA_SEEN) > 2000:
+        for ek in list(EMA_SEEN)[:500]:
+            EMA_SEEN.pop(ek, None)
 
 
 def ema_scan_once():

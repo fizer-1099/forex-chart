@@ -5,15 +5,26 @@ import fs from 'fs';
 import { getHistoricalRates } from 'dukascopy-node';
 
 const KEY = process.env.TD_KEY, PORT = process.env.PORT || 3000, FILE = 'alerts.json';
-webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:you@example.com', process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+const VAPID_READY = Boolean(process.env.VAPID_PUBLIC && process.env.VAPID_PRIVATE);
+if (VAPID_READY) {
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:you@example.com', process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+}
 let alerts = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE)) : [];
-const save = () => fs.writeFileSync(FILE, JSON.stringify(alerts));
+let savingAlerts = false, pendingSave = false;
+function save() {
+  if (savingAlerts) { pendingSave = true; return; }
+  savingAlerts = true;
+  fs.promises.writeFile(FILE, JSON.stringify(alerts), 'utf8').catch(() => {}).finally(() => {
+    savingAlerts = false;
+    if (pendingSave) { pendingSave = false; save(); }
+  });
+}
 const q = s => /^[A-Z]{6}$/.test(s) ? s.slice(0, 3) + '/' + s.slice(3) : s;
 
 const app = express();
 app.use(cors(), express.json());
 app.get('/', (_, r) => r.send('ok'));
-app.get('/api/vapid', (_, r) => r.json({ key: process.env.VAPID_PUBLIC }));
+app.get('/api/vapid', (_, r) => r.json({ key: VAPID_READY ? process.env.VAPID_PUBLIC : null }));
 
 // پروکسی دیتا: کلید API فقط روی سرور می‌ماند
 app.get('/api/candles', async (req, res) => {
@@ -97,7 +108,7 @@ setInterval(async () => {
       const j = await (await fetch(`https://api.twelvedata.com/price?symbol=${encodeURIComponent(q(s))}&apikey=${KEY}`)).json();
       const p = +j.price; if (!p) continue;
       for (const a of alerts.filter(a => a.symbol === s && (a.up ? p >= a.price : p <= a.price))) {
-        if (a.sub) await webpush.sendNotification(a.sub, JSON.stringify({ title: '🔔 ' + s, body: `قیمت به ${a.price} رسید (الان ${p})` })).catch(() => {});
+        if (VAPID_READY && a.sub) await webpush.sendNotification(a.sub, JSON.stringify({ title: '🔔 ' + s, body: `قیمت به ${a.price} رسید (الان ${p})` })).catch(() => {});
         await sendTelegram(`🔔 <b>هشدار قیمت ${a.symbol}</b>\nقیمت به ${a.price} رسید! (قیمت فعلی: ${p})`, a.tgToken, a.tgChatId);
         alerts = alerts.filter(x => x !== a);
       }
@@ -133,7 +144,7 @@ async function callAI(prompt) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: process.env.AI_MODEL || process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 1800, messages: [{ role: 'user', content: prompt }] })
+      body: JSON.stringify({ model: process.env.AI_MODEL || process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5', max_tokens: 1800, messages: [{ role: 'user', content: prompt }] })
     });
     const j = await r.json();
     if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));

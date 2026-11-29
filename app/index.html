@@ -9,34 +9,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Forex Chart</title>
 <style>
-:root{--bg:#fff;--fg:#1a1a1a;--mut:#6b7280;--bd:#e5e7eb;--up:#16a34a;--dn:#dc2626;--ac:#2563eb;--grid:#f0f0f0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--fg:#e8e8e8;--mut:#9aa3af;--bd:#2a2f36;--up:#22c55e;--dn:#f87171;--ac:#60a5fa;--grid:#1c2127;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#111418;--fg:#e8e8e8;--mut:#9aa3af;--bd:#2a2f36;--up:#22c55e;--dn:#f87171;--ac:#60a5fa;--grid:#1c2127;color-scheme:dark}
+:root{
+  --bg:#ffffff;--fg:#111827;--mut:#6b7280;--bd:#e5e7eb;--surf:#f8fafc;
+  --up:#16a34a;--dn:#dc2626;--ac:#2563eb;--grid:#eef2f6;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--bd:#21262d;--surf:#161b22;
+    --up:#22c55e;--dn:#f87171;--ac:#3b82f6;--grid:#161b22;color-scheme:dark
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--bd:#21262d;--surf:#161b22;
+  --up:#22c55e;--dn:#f87171;--ac:#3b82f6;--grid:#161b22;color-scheme:dark
+}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;font-size:13px}
-.bar{display:flex;gap:5px;padding:6px 8px;border-bottom:1px solid var(--bd);overflow-x:auto;flex:none;align-items:center}
-button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:5px 9px;white-space:nowrap}
-input[type=number]{width:62px}input[type=color]{width:36px;padding:1px;height:30px}
-button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-button:disabled{opacity:.35}
-.buy{color:var(--up);border-color:var(--up)}.sell{color:var(--dn);border-color:var(--dn)}
-#info{padding:4px 10px;color:var(--mut);font-size:12px;direction:ltr;text-align:left;flex:none;min-height:16px}
-#chart{flex:1;min-height:150px}
-.pn{display:none;flex:none;max-height:42vh;overflow-y:auto;border-top:1px solid var(--bd);padding:8px;gap:8px;flex-direction:column}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;font-size:13px;-webkit-tap-highlight-color:transparent}
+
+/* 1. نوارها و چیدمان تطبیقی چارت‌محور */
+.bar{display:flex;gap:5px;padding:6px 8px;border-bottom:1px solid var(--bd);background:var(--bg);overflow-x:auto;flex:none;align-items:center;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+button,select,input{font:inherit;color:var(--fg);background:var(--surf);border:1px solid var(--bd);border-radius:9px;padding:6px 10px;white-space:nowrap;transition:background .15s,border-color .15s,transform .08s}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+input[type=number]{width:66px}
+input[type=color]{width:36px;padding:2px;height:30px;cursor:pointer}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+button:disabled{opacity:.35;cursor:not-allowed}
+.buy{color:var(--up);border-color:color-mix(in srgb,var(--up) 45%,var(--bd))}.sell{color:var(--dn);border-color:color-mix(in srgb,var(--dn) 45%,var(--bd))}
+
+#info{padding:4px 10px;color:var(--mut);font-size:11.5px;direction:ltr;text-align:left;flex:none;min-height:18px;background:var(--surf);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#active-pills{display:flex;gap:4px;padding:4px 8px;background:var(--bg);border-bottom:1px solid var(--bd);overflow-x:auto;flex:none;align-items:center;scrollbar-width:none}
+#active-pills:empty{display:none}
+.ind-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;background:var(--surf);border:1px solid var(--bd);cursor:pointer}
+.ind-pill .dot{width:7px;height:7px;border-radius:50%;flex:none}
+.ind-pill .x{opacity:.65;font-weight:700;margin-right:2px}
+
+#chart{flex:1;min-height:160px;position:relative}
+.pn{display:none;flex:none;max-height:44vh;overflow-y:auto;border-top:1px solid var(--bd);padding:10px;gap:8px;flex-direction:column;background:var(--surf);border-radius:14px 14px 0 0}
 .pn.show{display:flex}
-.row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .mut{color:var(--mut);font-size:12px}
-table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:3px 5px;border-bottom:1px solid var(--bd);text-align:center}
-.p{color:var(--up)}.n{color:var(--dn)}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:5px 6px;border-bottom:1px solid var(--bd);text-align:center}
+th{background:var(--bg);position:sticky;top:0}
+.p{color:var(--up);font-weight:600}.n{color:var(--dn);font-weight:600}
 input[type=file]{display:none}
-#dlg{display:none;position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 20px}#dlg h4{margin:14px 0 4px;border-bottom:1px solid var(--bd);padding-bottom:4px}#dlg label{padding:6px 0}
-#sym{display:none;position:fixed;top:0;bottom:0;right:0;width:min(72vw,320px);z-index:60;background:var(--bg);border-left:1px solid var(--bd);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);box-shadow:-4px 0 16px #0004}.sy{padding:16px 18px;border-bottom:1px solid var(--bd);direction:ltr;text-align:left;font-size:15px}.sy.on{color:var(--ac);font-weight:700}#toast{display:none;position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;z-index:90;background:#f59e0b;color:#000;padding:10px;border-radius:10px;text-align:center;font-weight:600}.tl{display:block;width:100%;text-align:start;margin:4px 0;padding:12px}
-#split{display:none;flex:none;height:30px;align-items:center;justify-content:center;background:var(--bd);touch-action:none;cursor:ns-resize}#split div{width:48px;height:4px;border-radius:2px;background:var(--mut)}
-#tfs,#tools{display:none}#top{justify-content:space-between;gap:3px;padding:6px 4px}#top button{padding:6px 6px;font-size:13px;min-width:0}#symb{max-width:100px;overflow:hidden;text-overflow:ellipsis}#tfb{font-weight:700}#trd{display:none;flex:none;border-top:1px solid var(--bd);padding:8px;background:var(--bg);max-height:36vh;overflow-y:auto}#trd .row{margin-bottom:6px}.circ{width:42px;height:42px;border-radius:50%;padding:0;font-weight:700}.tg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tg button{padding:12px 4px}.sb{flex:1;color:#fff;border:0;padding:8px;font-weight:700;border-radius:10px;line-height:1.25}
-.fs #top,.fs #tfs,.fs #tools{display:none}.wr{display:flex;justify-content:space-between;padding:14px 8px;border-bottom:1px solid var(--bd)}.wr>*{flex:1;text-align:center}
-#tpg{display:none;position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 24px}.tpc{border:1px solid var(--bd);border-radius:12px;padding:10px;margin:8px 0}.sy{display:flex;align-items:center;gap:12px}.sy .sn{flex:1}.sy .sh,.sy .sx,.sy .st{padding:6px 10px;font-size:18px}.sy .sh{touch-action:none;cursor:grab}.sy.drag{background:var(--grid);box-shadow:0 2px 8px #0004}
-#acc{display:none;position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 24px}#acd{display:none;position:fixed;inset:0;z-index:48;background:rgba(0,0,0,.4)}.acds{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:16px 16px 0 0;padding:14px;max-height:75vh;overflow-y:auto}.ar{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px dotted var(--bd)}.ap{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--bd)}.pnx{align-self:flex-end;position:sticky;top:0;z-index:3;padding:2px 12px}
+
+/* دیالوگ‌ها، شیت‌ها و کارت‌ها */
+#dlg{display:none;position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 24px}
+#dlg h4{margin:14px 0 6px;border-bottom:1px solid var(--bd);padding-bottom:4px;color:var(--ac)}
+#dlg label{padding:6px 0}
+#sym{display:none;position:fixed;top:0;bottom:0;right:0;width:min(82vw,340px);z-index:60;background:var(--bg);border-left:1px solid var(--bd);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);box-shadow:-6px 0 24px #00000033}
+.sy{padding:14px 16px;border-bottom:1px solid var(--bd);direction:ltr;text-align:left;font-size:14.5px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.sy:hover{background:var(--surf)}
+.sy.on{color:var(--ac);font-weight:700;background:color-mix(in srgb,var(--ac) 8%,transparent)}
+#toast{display:none;position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;z-index:90;background:#f59e0b;color:#000;padding:10px 14px;border-radius:12px;text-align:center;font-weight:700;box-shadow:0 6px 20px #00000030}
+.tl{display:block;width:100%;text-align:start;margin:4px 0;padding:11px 12px;background:var(--surf)}
+#split{display:none;flex:none;height:26px;align-items:center;justify-content:center;background:var(--surf);border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);touch-action:none;cursor:ns-resize}
+#split div{width:46px;height:4px;border-radius:2px;background:var(--mut)}
+#tfs,#tools{display:none}
+#top{justify-content:space-between;gap:4px;padding:6px 6px}
+#top button{padding:6px 7px;font-size:12.5px;min-width:0}
+#symb{max-width:110px;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+#tfb{font-weight:700}
+
+/* 2. پنل معاملاتی سریع و شفاف */
+#trd{display:none;flex:none;border-top:1px solid var(--bd);padding:10px;background:var(--surf);max-height:42vh;overflow-y:auto;border-radius:14px 14px 0 0}
+#trd .row{margin-bottom:6px}
+.circ{width:42px;height:42px;border-radius:50%;padding:0;font-weight:700}
+.tg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tg button{padding:11px 4px;font-weight:600}
+.sb{flex:1;color:#fff;border:0;padding:10px 8px;font-weight:700;border-radius:11px;line-height:1.25;cursor:pointer;box-shadow:0 3px 10px #00000022}
+#risk-preview{font-size:11.5px;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+
+.fs #top,.fs #tfs,.fs #tools,.fs #active-pills{display:none}
+.wr{display:flex;justify-content:space-between;padding:12px 8px;border-bottom:1px solid var(--bd)}.wr>*{flex:1;text-align:center}
+#tpg{display:none;position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 24px}
+.tpc{border:1px solid var(--bd);border-radius:12px;padding:10px;margin:8px 0;background:var(--surf)}
+.sy .sn{flex:1}.sy .sh,.sy .sx,.sy .st{padding:6px 10px;font-size:16px}
+.sy .sh{touch-action:none;cursor:grab}.sy.drag{background:var(--grid);box-shadow:0 2px 10px #00000033}
+#acc{display:none;position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 24px}
+#acd{display:none;position:fixed;inset:0;z-index:48;background:rgba(0,0,0,.45)}
+.acds{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:16px 16px 0 0;padding:14px;max-height:75vh;overflow-y:auto}
+.ar{display:flex;justify-content:space-between;align-items:center;padding:9px 6px;border-bottom:1px solid var(--bd)}
+.ap{display:flex;justify-content:space-between;align-items:center;padding:12px 6px;border-bottom:1px solid var(--bd)}
+.pnx{align-self:flex-end;position:sticky;top:0;z-index:3;padding:3px 12px}
+
+/* چیدمان دسکتاپ برای نمایشگرهای عریض */
+@media (min-width:900px){
+  body{font-size:13.5px}
+  .pn,#trd{max-height:36vh;border-radius:0}
+  #sym{width:290px}
+}
 </style>
 </head>
 <body>
@@ -59,12 +125,11 @@ input[type=file]{display:none}
 <input type="file" id="csv" accept=".csv,.txt">
 </div>
 <div id="info"></div>
+<div id="active-pills"></div>
 <div id="chart"></div>
 <div id="split"><div></div></div>
 <div id="oscs" style="flex:none;display:flex;flex-direction:column;height:0"></div>
-<div id="trd"></div>
-
-<div class="pn" id="ma">
+<div id="trd"></div><div class="pn" id="ma">
 <div id="malist" class="row" style="flex-direction:column;align-items:stretch"></div>
 <div class="row">
 <select id="mt"><option>SMA</option><option>EMA</option><option>WMA</option></select>
@@ -327,13 +392,21 @@ function sm(v,n,m){
 }
 const SRC=[['close','Close'],['open','Open'],['high','High'],['low','Low'],['hl2','HL2']],PF=[['lh','Low/High'],['cc','Close/Close']],MM=[['sma','ساده'],['exp','نمایی'],['wt','وزنی']];
 const DEFS={
- ichi:{s:'Ichimoku',n:'Ichimoku Kinko Hyo',ov:1,f:[['t','Tenkan-sen',9],['k','Kijun-sen',26],['b','Senkou Span B',52],['fill','پرکردن',1,'chk']],
-  st:[['Tenkan-sen','#ff0000',1],['Kijun-sen','#0000ff',1],['Up kumo','#70de00',4],['Down kumo','#f79300',4],['Chikou Span','#009900',1]],lv:[]},
- bb:{s:'Bollinger',n:'Bollinger Bands',ov:1,f:[['n','پریود',20],['d','انحراف',2]],st:[['Middle','#94a3b8',1],['Upper','#2563eb',1],['Lower','#2563eb',1]],lv:[]},
- rsi:{s:'RSI',n:'Relative Strength Index',f:[['n','پریود',14],['s','اعمال شود بر','close','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['سبک','#1f1fdc',4]],lv:[20,90]},
- macd:{s:'MACD',n:'MACD',f:[['f','EMA سریع',12],['s','EMA کند',26],['g','MACD SMA',9],['a','اعمال شود بر','close','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['اصلی','#f79300',1],['سیگنال','#c0c0c0',2]],lv:[20,80]},
- stoch:{s:'Stoch',n:'Stochastic Oscillator',f:[['k','پریود %K',5],['d','پریود %D',3],['sl','پریود کاهشی',3],['pf','فیلد قیمت','lh','sel'],['m','روش','sma','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['اصلی','#20b2aa',1],['سیگنال','#ff0000',1]],lv:[20,90]},
- atr:{s:'ATR',n:'Average True Range',f:[['n','پریود',14],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['سبک','#14b8a6',1]],lv:[]}
+ ichi:{s:'Ichimoku',n:'Ichimoku Kinko Hyo',ov:1,cat:'روند (Trend)',f:[['t','Tenkan-sen',9],['k','Kijun-sen',26],['b','Senkou Span B',52],['fill','پرکردن ابر',1,'chk']],
+  st:[['Tenkan-sen','#ff0000',1],['Kijun-sen','#0000ff',1],['Up kumo','#70de00',3],['Down kumo','#f79300',3],['Chikou Span','#009900',1]],lv:[]},
+ bb:{s:'Bollinger',n:'Bollinger Bands',ov:1,cat:'روند (Trend)',f:[['n','پریود',20],['d','انحراف معیار',2],['s','اعمال شود بر','close','sel']],st:[['Middle','#94a3b8',1],['Upper','#2563eb',1],['Lower','#2563eb',1]],lv:[]},
+ env:{s:'Envelopes',n:'Envelopes (کانال پوششی)',ov:1,cat:'روند (Trend)',f:[['n','پریود',14],['d','انحراف ٪',0.15],['s','اعمال شود بر','close','sel']],st:[['Upper','#22c55e',1],['Lower','#ef4444',1]],lv:[]},
+ psar:{s:'Parabolic SAR',n:'Parabolic SAR',ov:1,cat:'روند (Trend)',f:[['st','گام (Step)',0.02],['mx','حداکثر (Max)',0.2]],st:[['SAR','#0ea5e9',2]],lv:[]},
+ alli:{s:'Alligator',n:'Bill Williams Alligator',ov:1,cat:'بیل ویلیامز',f:[['j','آرواره (Jaw)',13],['t','دندان (Teeth)',8],['l','لب (Lips)',5]],st:[['Jaw (آبی)','#2563eb',2],['Teeth (قرمز)','#ef4444',2],['Lips (سبز)','#22c55e',2]],lv:[]},
+ rsi:{s:'RSI',n:'Relative Strength Index',cat:'اسیلاتورها',f:[['n','پریود',14],['s','اعمال شود بر','close','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['RSI','#1f1fdc',2]],lv:[30,70]},
+ macd:{s:'MACD',n:'MACD',cat:'اسیلاتورها',f:[['f','EMA سریع',12],['s','EMA کند',26],['g','MACD SMA',9],['a','اعمال شود بر','close','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['اصلی','#f79300',2],['سیگنال','#94a3b8',2]],lv:[0]},
+ stoch:{s:'Stoch',n:'Stochastic Oscillator',cat:'اسیلاتورها',f:[['k','پریود %K',5],['d','پریود %D',3],['sl','پریود کاهشی',3],['pf','فیلد قیمت','lh','sel'],['m','روش','sma','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['%K اصلی','#20b2aa',2],['%D سیگنال','#ff0000',1]],lv:[20,80]},
+ cci:{s:'CCI',n:'Commodity Channel Index',cat:'اسیلاتورها',f:[['n','پریود',14],['s','اعمال شود بر','hl2','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['CCI','#8b5cf6',2]],lv:[-100,100]},
+ adx:{s:'ADX',n:'Average Directional Index',cat:'اسیلاتورها',f:[['n','پریود',14],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['ADX','#eab308',2],['+DI','#22c55e',1],['-DI','#ef4444',1]],lv:[25]},
+ wpr:{s:'Williams %R',n:"Williams' Percent Range",cat:'اسیلاتورها',f:[['n','پریود',14],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['%R','#ec4899',2]],lv:[-20,-80]},
+ mom:{s:'Momentum',n:'Momentum',cat:'اسیلاتورها',f:[['n','پریود',14],['s','اعمال شود بر','close','sel'],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['Momentum','#06b6d4',2]],lv:[100]},
+ atr:{s:'ATR',n:'Average True Range',cat:'نوسان و حجم',f:[['n','پریود',14],['mg','ادغام در پنجره مشترک',1,'chk']],st:[['ATR','#14b8a6',2]],lv:[]},
+ obv:{s:'OBV',n:'On Balance Volume',cat:'نوسان و حجم',f:[['mg','ادغام در پنجره مشترک',0,'chk']],st:[['OBV','#f97316',2]],lv:[]}
 };
 const mk=n=>{const d=DEFS[n],p={};d.f.forEach(f=>p[f[0]]=f[2]);return{p,st:d.st.map(x=>[x[1],x[2]]),lv:d.lv.slice()}};
 const CFG={};Object.keys(DEFS).forEach(n=>CFG[n]=mk(n));
@@ -363,7 +436,100 @@ function calcStoch(d,p){
   return[M,S];
 }
 function calcATR(d,p){const n=p.n,o=[];let a=0;for(let i=1;i<d.length;i++){const tr=Math.max(d[i].high-d[i].low,Math.abs(d[i].high-d[i-1].close),Math.abs(d[i].low-d[i-1].close));if(i<=n){a+=tr/n;if(i<n)continue}else a=(a*(n-1)+tr)/n;o.push({time:d[i].time,value:a})}return[o]}
-const CALC={ichi:calcIchi,bb:calcBB,rsi:calcRSI,macd:calcMACD,stoch:calcStoch,atr:calcATR};
+function calcEnv(d,p){
+  const n=Math.max(1,Math.round(p.n)),dv=(p.d||0.15)/100,U=[],Lw=[];
+  const v=d.map(b=>srcv(b,p.s||'close')),m=smaA(v,n);
+  for(let i=0;i<d.length;i++)if(m[i]!=null){U.push({time:d[i].time,value:m[i]*(1+dv)});Lw.push({time:d[i].time,value:m[i]*(1-dv)})}
+  return[U,Lw];
+}
+function calcPSAR(d,p){
+  if(d.length<2)return[[]];
+  const step=Math.max(0.001,p.st||0.02),mx=Math.max(step,p.mx||0.2),o=[];
+  let bull=d[1].close>=d[0].close,sar=bull?d[0].low:d[0].high,ep=bull?d[1].high:d[1].low,af=step;
+  for(let i=1;i<d.length;i++){
+    o.push({time:d[i].time,value:sar});
+    sar=sar+af*(ep-sar);
+    if(bull){
+      if(i>=2)sar=Math.min(sar,d[i-1].low,d[i-2].low);
+      if(d[i].low<sar){bull=false;sar=ep;ep=d[i].low;af=step}
+      else if(d[i].high>ep){ep=d[i].high;af=Math.min(mx,af+step)}
+    }else{
+      if(i>=2)sar=Math.max(sar,d[i-1].high,d[i-2].high);
+      if(d[i].high>sar){bull=true;sar=ep;ep=d[i].high;af=step}
+      else if(d[i].low<ep){ep=d[i].low;af=Math.min(mx,af+step)}
+    }
+  }
+  return[o];
+}
+function calcAlli(d,p){
+  const smma=(arr,n)=>{const o=[];let s=0;for(let i=0;i<arr.length;i++){if(i<n){s+=arr[i];o.push(i===n-1?s/n:null)}else{const prev=o[i-1];o.push((prev*(n-1)+arr[i])/n)}}return o};
+  const mp=d.map(b=>(b.high+b.low)/2);
+  const j=smma(mp,Math.max(1,Math.round(p.j||13))),t=smma(mp,Math.max(1,Math.round(p.t||8))),l=smma(mp,Math.max(1,Math.round(p.l||5)));
+  const J=[],T=[],L=[];
+  for(let i=0;i<d.length;i++){
+    if(i>=8&&j[i-8]!=null)J.push({time:d[i].time,value:j[i-8]});
+    if(i>=5&&t[i-5]!=null)T.push({time:d[i].time,value:t[i-5]});
+    if(i>=3&&l[i-3]!=null)L.push({time:d[i].time,value:l[i-3]});
+  }
+  return[J,T,L];
+}
+function calcCCI(d,p){
+  const n=Math.max(2,Math.round(p.n||14)),o=[];
+  const tp=d.map(b=>(b.high+b.low+b.close)/3);
+  for(let i=n-1;i<d.length;i++){
+    let s=0;for(let j=i-n+1;j<=i;j++)s+=tp[j];
+    const m=s/n;let md=0;for(let j=i-n+1;j<=i;j++)md+=Math.abs(tp[j]-m);
+    md/=n;o.push({time:d[i].time,value:md===0?0:(tp[i]-m)/(0.015*md)});
+  }
+  return[o];
+}
+function calcADX(d,p){
+  const n=Math.max(2,Math.round(p.n||14)),A=[],P=[],M=[];
+  if(d.length<=n*2)return[A,P,M];
+  let trs=0,pdm=0,mdm=0,adx=0;
+  const dxArr=[];
+  for(let i=1;i<d.length;i++){
+    const tr=Math.max(d[i].high-d[i].low,Math.abs(d[i].high-d[i-1].close),Math.abs(d[i].low-d[i-1].close));
+    const up=d[i].high-d[i-1].high,dn=d[i-1].low-d[i].low;
+    const pd=up>dn&&up>0?up:0,md=dn>up&&dn>0?dn:0;
+    if(i<=n){trs+=tr;pdm+=pd;mdm+=md;if(i<n)continue}
+    else{trs=trs-trs/n+tr;pdm=pdm-pdm/n+pd;mdm=mdm-mdm/n+md}
+    const pdi=trs?100*pdm/trs:0,mdi=trs?100*mdm/trs:0;
+    const dx=(pdi+mdi)?100*Math.abs(pdi-mdi)/(pdi+mdi):0;
+    dxArr.push({time:d[i].time,dx,pdi,mdi});
+  }
+  for(let i=0;i<dxArr.length;i++){
+    if(i<n){adx+=dxArr[i].dx/n;if(i<n-1)continue}
+    else adx=(adx*(n-1)+dxArr[i].dx)/n;
+    A.push({time:dxArr[i].time,value:adx});
+    P.push({time:dxArr[i].time,value:dxArr[i].pdi});
+    M.push({time:dxArr[i].time,value:dxArr[i].mdi});
+  }
+  return[A,P,M];
+}
+function calcWPR(d,p){
+  const n=Math.max(2,Math.round(p.n||14)),o=[];
+  for(let i=n-1;i<d.length;i++){
+    let hh=-1e9,ll=1e9;for(let j=i-n+1;j<=i;j++){if(d[j].high>hh)hh=d[j].high;if(d[j].low<ll)ll=d[j].low}
+    o.push({time:d[i].time,value:hh===ll?-50:-100*(hh-d[i].close)/(hh-ll)});
+  }
+  return[o];
+}
+function calcMOM(d,p){
+  const n=Math.max(1,Math.round(p.n||14)),o=[],v=d.map(b=>srcv(b,p.s||'close'));
+  for(let i=n;i<d.length;i++)if(v[i-n])o.push({time:d[i].time,value:100*v[i]/v[i-n]});
+  return[o];
+}
+function calcOBV(d){
+  const o=[];let v=0;
+  for(let i=0;i<d.length;i++){
+    const vol=d[i].volume||1;
+    if(i>0){if(d[i].close>d[i-1].close)v+=vol;else if(d[i].close<d[i-1].close)v-=vol}
+    o.push({time:d[i].time,value:v});
+  }
+  return[o];
+}
+const CALC={ichi:calcIchi,bb:calcBB,env:calcEnv,psar:calcPSAR,alli:calcAlli,rsi:calcRSI,macd:calcMACD,stoch:calcStoch,cci:calcCCI,adx:calcADX,wpr:calcWPR,mom:calcMOM,atr:calcATR,obv:calcOBV};
 
 // پرکردن ابر ایچیموکو
 class Cloud{
@@ -460,8 +626,23 @@ function openDlg(n){
   $('drs').onclick=()=>{CFG[n]=mk(n);openDlg(n)};
 }
 const IB={};
-$('inds').innerHTML='<span class="mut">اندیکاتورها:</span>';
-Object.keys(DEFS).forEach(n=>{const b=document.createElement('button'),g=document.createElement('button');b.textContent=DEFS[n].s;IB[n]=b;g.textContent='⚙';b.onclick=()=>toggleInd(n,b);g.onclick=()=>openDlg(n);$('inds').append(b,g)});
+(()=>{
+  const box=$('inds');box.innerHTML='';box.style.flexDirection='column';box.style.alignItems='stretch';
+  const cats=[...new Set(Object.values(DEFS).map(d=>d.cat||'سایر'))];
+  cats.forEach(cat=>{
+    const grp=document.createElement('div');grp.className='row';grp.style.marginTop='4px';
+    const lbl=document.createElement('span');lbl.className='mut';lbl.style.minWidth='86px';lbl.textContent=cat+':';
+    grp.appendChild(lbl);
+    Object.keys(DEFS).filter(n=>(DEFS[n].cat||'سایر')===cat).forEach(n=>{
+      const wrap=document.createElement('span');wrap.style.cssText='display:inline-flex;align-items:center;gap:2px';
+      const b=document.createElement('button'),g=document.createElement('button');
+      b.textContent=DEFS[n].s;IB[n]=b;g.textContent='⚙';g.style.padding='5px 6px';
+      b.onclick=()=>toggleInd(n,b);g.onclick=()=>openDlg(n);
+      wrap.append(b,g);grp.appendChild(wrap);
+    });
+    box.appendChild(grp);
+  });
+})();
 
 // ابزارهای ترسیم
 const DR={items:[],tool:null,pend:null,sel:null,grab:0};
@@ -534,11 +715,39 @@ chart.subscribeClick(p=>{
     if(q.n>=N){delete q.n;DR.items.push(q);DR.pend=null;$('info').textContent=''}else $('info').textContent='نقطه '+(q.n+1)+' را لمس کنید'}
   saveState();drawPrim.rq&&drawPrim.rq();
 });
+function openObjList(){
+  const dl=$('dlg');
+  let h=`<div class="row" style="justify-content:space-between"><button id="ocl">← بستن</button><b>لیست اشیاء روی چارت (${DR.items.length})</b></div>`;
+  if(!DR.items.length){h+='<div class="mut" style="padding:16px 0">هیچ شیئی روی این نماد ترسیم نشده است.</div>';}
+  else{
+    DR.items.forEach((it,i)=>{
+      const nm=(TOOLS[it.k]&&TOOLS[it.k].n)||it.k;
+      const p1s=it.p1!=null?it.p1.toFixed(DEC):'';
+      const p2s=it.p2!=null?' → '+it.p2.toFixed(DEC):'';
+      h+=`<div class="ar" style="gap:6px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${it.c}"></span><span style="flex:1"><b>${nm}</b> <span dir="ltr" class="mut">(${p1s}${p2s})</span></span><button data-osel="${i}">انتخاب</button><button data-odel="${i}" class="sell">✕</button></div>`;
+    });
+  }
+  dl.innerHTML=h;dl.style.display='block';
+  $('ocl').onclick=()=>dl.style.display='none';
+  dl.querySelectorAll('[data-osel]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.osel;DR.tool=null;DR.pend=null;DR.sel=i;
+    if(DR.items[i])$('drc').value=DR.items[i].c;
+    dl.style.display='none';$('dtl').textContent='';$('info').textContent='انتخاب شد: دایره‌ها را لمس کنید تا جابه‌جا شوند';
+    drawPrim.rq&&drawPrim.rq();
+  });
+  dl.querySelectorAll('[data-odel]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.odel;DR.items.splice(i,1);if(DR.sel===i)DR.sel=null;else if(DR.sel>i)DR.sel--;
+    saveState();drawPrim.rq&&drawPrim.rq();openObjList();
+  });
+}
 (()=>{
   const dr=$('dr');
-  dr.innerHTML='<div class="row"><button id="dadd">+ افزودن شیء</button><button id="doff">پایان ابزار</button><span id="dtl" class="mut"></span></div><div class="row"><input id="drc" type="color" value="#2563eb"><button id="dru">برگشت</button><button id="drx">پاک‌کردن همه</button></div><div class="row"><button id="drd">حذف انتخاب‌شده</button><button id="drm">انتقال کل</button></div><div class="mut">برای ویرایش: «پایان ابزار» را بزنید، روی شکل لمس کنید تا انتخاب شود، سپس روی دایره‌ی یک نقطه و بعد محل جدید لمس کنید.</div>';
+  dr.innerHTML='<div class="row"><button id="dadd" class="on">+ افزودن شیء (MT4/MT5)</button><button id="doff">پایان ابزار</button><button id="dlist">📋 لیست اشیاء</button><span id="dtl" class="mut"></span></div><div class="row"><input id="drc" type="color" value="#2563eb"><button id="dlock">🔓 قفل</button><button id="dhide">👁 مخفی</button><button id="dru">برگشت</button><button id="drx" class="sell">پاک‌کردن همه</button></div><div class="row"><button id="drd">حذف انتخاب‌شده</button><button id="drm">انتقال کل</button></div><div class="mut">ابزارها شامل خطوط، کانال‌ها، چنگال اندرو، گن، فیبوناچی، مستطیل و خط‌کش هستند. برای ویرایش «پایان ابزار» را بزنید و شیء را لمس کنید.</div>';
   $('dadd').onclick=openTools;
+  $('dlist').onclick=openObjList;
   $('doff').onclick=()=>{DR.tool=null;DR.pend=null;$('dtl').textContent='';$('info').textContent='';drawPrim.rq&&drawPrim.rq()};
+  $('dlock').onclick=e=>{DR.lock=!DR.lock;e.target.textContent=DR.lock?'🔒 قفل است':'🔓 قفل';e.target.classList.toggle('on',!!DR.lock)};
+  $('dhide').onclick=e=>{DR.hide=!DR.hide;e.target.textContent=DR.hide?'🙈 پنهان':'👁 مخفی';e.target.classList.toggle('on',!!DR.hide);drawPrim.rq&&drawPrim.rq()};
   $('dru').onclick=()=>{DR.pend?DR.pend=null:DR.items.pop();DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
   $('drx').onclick=()=>{DR.items=[];DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
 })();
@@ -2051,6 +2260,95 @@ calcRisk();
 (ST.ind||[]).forEach(n=>{if(DEFS[n]){onInd(n);IB[n]&&IB[n].classList.add('on')}});
 (MT5.url&&MT5.tok?mt5Connect():Promise.resolve()).finally(()=>{const s0=ST.sym||'EURUSD';loadSymbol(MT5.listed&&!ALLS.includes(s0)?ALLS[0]:s0,true)});
 
+
+
+// ===================== [ماژول ۵: نوار اندیکاتورهای فعال و پیش‌نمایش ریسک] =====================
+function renderActivePills(){
+  const box=document.getElementById('active-pills');
+  if(!box)return;
+  box.innerHTML='';
+  if(Array.isArray(mas)){
+    mas.forEach((m,idx)=>{
+      if(!m||!m.on)return;
+      const el=document.createElement('span');
+      el.className='ind-pill';
+      el.innerHTML=`<span class="dot" style="background:${m.color||'#2563eb'}"></span><span>${m.type} ${m.n}</span><span class="x" title="حذف">×</span>`;
+      el.onclick=e=>{
+        if(e.target&&e.target.classList.contains('x')){
+          mas.splice(idx,1);
+          try{chart.removeSeries(m.series)}catch(_){}
+          listMA();render(false);saveState();
+        }else{
+          document.querySelectorAll('.pn').forEach(p=>p.classList.remove('show'));
+          const p=document.getElementById('ma');if(p)p.classList.add('show');
+        }
+      };
+      box.appendChild(el);
+    });
+  }
+  if(typeof IND==='object'&&typeof DEFS==='object'&&typeof CFG==='object'){
+    Object.keys(IND).forEach(n=>{
+      const df=DEFS[n],c=CFG[n];if(!df||!c)return;
+      const col=(c.st&&c.st[0]&&c.st[0][0])||'#2563eb';
+      const el=document.createElement('span');
+      el.className='ind-pill';
+      el.innerHTML=`<span class="dot" style="background:${col}"></span><span>${typeof lab==='function'?lab(n):df.s}</span><span class="x" title="بستن">×</span>`;
+      el.onclick=e=>{
+        if(e.target&&e.target.classList.contains('x')){
+          if(typeof offInd==='function')offInd(n);
+          if(typeof IB!=='undefined'&&IB[n])IB[n].classList.remove('on');
+          renderActivePills();
+          if(typeof saveState==='function')saveState();
+        }else if(typeof openDlg==='function'){
+          openDlg(n);
+        }
+      };
+      box.appendChild(el);
+    });
+  }
+}
+
+const _origRender=typeof render==='function'?render:null;
+if(_origRender){
+  render=function(fit){
+    const res=_origRender(fit);
+    renderActivePills();
+    return res;
+  };
+}
+
+function updateRiskPreview(){
+  const trd=document.getElementById('trd');
+  if(!trd||trd.style.display==='none')return;
+  let pv=document.getElementById('risk-preview');
+  if(!pv){
+    pv=document.createElement('div');
+    pv.id='risk-preview';
+    trd.appendChild(pv);
+  }
+  const lotEl=document.getElementById('lot')||document.getElementById('tlot');
+  const slEl=document.getElementById('slp')||document.getElementById('tsl');
+  const tpEl=document.getElementById('tpp')||document.getElementById('ttp');
+  const lots=lotEl?parseFloat(lotEl.value)||0:0.1;
+  const slPips=slEl?parseFloat(slEl.value)||0:0;
+  const tpPips=tpEl?parseFloat(tpEl.value)||0:0;
+  const pvUsd=(typeof PV==='number'&&PV>0)?PV:10;
+  const riskUsd=lots*slPips*pvUsd;
+  const rr=(slPips>0&&tpPips>0)?(tpPips/slPips).toFixed(2):'—';
+  const eqVal=(typeof EQ==='number'&&EQ>0)?EQ:(parseFloat((document.getElementById('bal')||{}).value)||10000);
+  const riskPct=eqVal>0?((riskUsd/eqVal)*100).toFixed(2):'0.00';
+  pv.innerHTML=`<span>ریسک تخمینی: <b dir="ltr">$${riskUsd.toFixed(2)}</b> (${riskPct}%)</span><span>نسبت R:R: <b dir="ltr">1 : ${rr}</b></span><span>حجم: <b dir="ltr">${lots}</b> لات</span>`;
+}
+
+document.addEventListener('input',e=>{
+  if(e.target&&['lot','slp','tpp','tlot','tsl','ttp','bal','rkp','rks'].includes(e.target.id)){
+    updateRiskPreview();
+  }
+});
+document.addEventListener('click',()=>{
+  setTimeout(()=>{renderActivePills();updateRiskPreview();},40);
+});
+setTimeout(()=>{renderActivePills();updateRiskPreview();},300);
 </script>
 </body>
 </html>

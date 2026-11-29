@@ -9,7 +9,7 @@ import re
 import time
 import threading
 import itertools
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class BErr(Exception):
@@ -182,7 +182,10 @@ class Mt5Backend:
         m = self.m
         if pending:
             return m.ORDER_FILLING_RETURN
-        fm = m.symbol_info(sym).filling_mode
+        si = m.symbol_info(sym)
+        if si is None:
+            return m.ORDER_FILLING_IOC
+        fm = si.filling_mode
         if fm & 2:
             return m.ORDER_FILLING_IOC
         if fm & 1:
@@ -230,7 +233,9 @@ class Mt5Backend:
         p = p[0]
         info = m.symbol_info(p.symbol)
         vol = min(float(volume or p.volume), p.volume)
-        vol = round(round(vol / info.volume_step) * info.volume_step, 2)
+        step = info.volume_step or 0.01
+        dec = 3 if step < 0.01 else 2
+        vol = round(round(vol / step) * step, dec)
         if vol < info.volume_min:
             raise BErr("حجم نامعتبر", 400)
         t = m.symbol_info_tick(p.symbol)
@@ -262,7 +267,7 @@ class Mt5Backend:
 
     def history(self, t0, t1):
         m, off = self.m, self.offset()
-        deals = m.history_deals_get(datetime.utcfromtimestamp(t0 - 2 * 86400), datetime.utcfromtimestamp(t1 + 2 * 86400))
+        deals = m.history_deals_get(datetime.fromtimestamp(t0 - 2 * 86400), datetime.fromtimestamp(t1 + 2 * 86400))
         out = []
         for d in (deals or []):
             ts = d.time - off
@@ -295,7 +300,8 @@ class Mt4Backend:
     def __init__(self, off_h):
         self.off_h = off_h
         self.lk = threading.Lock()
-        self.q, self.w = [], {}
+        from collections import deque
+        self.q, self.w = deque(), {}
         self.ids = itertools.count(1)
         self.st, self.st_t = {}, 0.0
         self.ticks, self.want, self.si = {}, {}, {}
@@ -321,7 +327,7 @@ class Mt4Backend:
                 del self.want[s]
             out = ["W|" + ",".join(self.want)]
             while self.q:
-                out.append(self.q.pop(0))
+                out.append(self.q.popleft())
         return "\n".join(out)
 
     def ea_result(self, cid, last, body):
