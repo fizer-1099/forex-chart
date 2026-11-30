@@ -280,13 +280,13 @@ def stream():
 
 @app.post("/api/order")
 def order():
+    d = request.get_json(force=True) or {}
     g = guard()
     _sp_err = _check_spread_guard(d.get("symbol"))
     if _sp_err:
         return jsonify(error=_sp_err), 409
     if g:
         return jsonify(error=g), 403
-    d = request.get_json(force=True)
     sym, side, typ = d["symbol"], d["side"], d.get("type", "mkt")
     lots, sl, tp = float(d["lots"]), float(d.get("sl") or 0), float(d.get("tp") or 0)
     info = BE.symbol_info(sym)
