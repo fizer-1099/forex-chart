@@ -4,13 +4,40 @@
 - پیش‌فرض: فقط حساب دمو. حساب واقعی فقط با ALLOW_REAL=1.
 - پلتفرم با متغیر MT_PLATFORM انتخاب می‌شود: mt5 (پیش‌فرض) یا mt4 (با اکسپرت FxBridge.mq4).
 """
-import os, time, hmac, threading, json as _json, urllib.request, urllib.error
+import os, time, hmac, hashlib, html, logging, threading, json as _json, urllib.request, urllib.error
+from logging.handlers import RotatingFileHandler
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
-from flask import Flask, request, jsonify, has_request_context, Response, send_from_directory, abort
+from flask import Flask, request, jsonify, has_request_context, Response, send_from_directory, abort, make_response
 from flask_cors import CORS
 from backends import BErr, make_backend
+
+_LOG_DIR = os.path.dirname(os.path.abspath(__file__))
+log = logging.getLogger("fxbridge")
+log.setLevel(logging.INFO)
+if not log.handlers:
+    _fh = RotatingFileHandler(os.path.join(_LOG_DIR, "bridge.log"), maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(_fh)
+    _sh = logging.StreamHandler()
+    _sh.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    log.addHandler(_sh)
+_LOG_SEEN = {}
+
+
+def log_once(key, msg, every=300):
+    """خطای تکراری حلقه‌های پس‌زمینه را حداکثر هر چند دقیقه یک‌بار می‌نویسد (بدون پر کردن دیسک)."""
+    now = time.time()
+    if now - _LOG_SEEN.get(key, 0) >= every:
+        _LOG_SEEN[key] = now
+        log.error(msg, exc_info=True)
+
+
+def H(x):
+    """escape برای پیام‌های تلگرام (parse_mode=HTML): نام نماد، عنوان خبر و متن خطا ممکن است < یا & داشته باشند."""
+    return html.escape(str(x), quote=False)
+
 
 TOKEN = os.environ.get("BRIDGE_TOKEN", "")
 MAX_LOT = float(os.environ.get("MAX_LOT", "0.1"))
@@ -19,8 +46,11 @@ UTC_OFFSET_H = os.environ.get("MT5_UTC_OFFSET")  # اختلاف ساعت سرو�
 PORT = int(os.environ.get("BRIDGE_PORT", "8787"))
 EA_PORT = int(os.environ.get("EA_PORT", "80"))  # پورت مخصوص اکسپرت MT4 (MT4 فقط پورت 80/443 را در WebRequest می‌پذیرد)
 PLATFORM = os.environ.get("MT_PLATFORM", "both").strip().lower()  # mt5 | mt4 | both
-if len(TOKEN) < 24:
-    raise SystemExit("BRIDGE_TOKEN باید حداقل ۲۴ کاراکتر باشد")
+if len(TOKEN) < 24 or TOKEN.startswith("PUT_A_LONG"):
+    raise SystemExit("BRIDGE_TOKEN باید حداقل ۲۴ کاراکتر باشد و مقدار نمونه نباشد")
+# کلید فقط‌خواندنی برای SSE: توکن اصلی (که اجازه معامله دارد) هیچ‌وقت داخل URL نمی‌رود
+STREAM_KEY = hmac.new(TOKEN.encode(), b"fxbridge-stream-v1", hashlib.sha256).hexdigest()[:40]
+STREAM_ALLOW_TOKEN = os.environ.get("STREAM_ALLOW_TOKEN", "1") == "1"  # سازگاری با اپ قدیمی؛ بعد از به‌روزرسانی اپ 0 کنید
 
 # هر دو پلتفرم می‌توانند همزمان فعال باشند؛ اپ با هدر X-Platform یکی را انتخاب می‌کند
 BACKENDS = {}
@@ -64,6 +94,26 @@ def _berr(e):
     return jsonify(error=e.msg), e.code
 
 
+@app.errorhandler(KeyError)
+def _keyerr(e):
+    return jsonify(error=f"پارامتر لازم ارسال نشده: {e.args[0] if e.args else ''}"), 400
+
+
+@app.errorhandler(ValueError)
+@app.errorhandler(TypeError)
+def _valerr(e):
+    return jsonify(error=f"مقدار نامعتبر: {e}"), 400
+
+
+@app.errorhandler(Exception)
+def _anyerr(e):
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return jsonify(error=e.description or e.name), e.code
+    log.error("خطای پیش‌بینی‌نشده در %s", request.path, exc_info=True)
+    return jsonify(error="خطای داخلی پل؛ فایل bridge.log را ببینید"), 500
+
+
 @app.after_request
 def _gzip(r):
     """پاسخ‌های JSON بزرگ (کندل‌ها) فشرده می‌شوند تا بارگذاری سریع‌تر شود."""
@@ -91,8 +141,11 @@ def auth():
         return None
     if request.endpoint in ("web_index", "web_file"):
         return None  # خود فایل‌های اپ (بدون هیچ اطلاعات محرمانه)؛ APIها همچنان توکن می‌خواهند
-    if request.path == "/api/stream" and hmac.compare_digest(request.args.get("token", ""), TOKEN):
-        return None
+    if request.path == "/api/stream":
+        if hmac.compare_digest(request.args.get("sk", ""), STREAM_KEY):
+            return None
+        if STREAM_ALLOW_TOKEN and hmac.compare_digest(request.args.get("token", ""), TOKEN):
+            return None
     if not hmac.compare_digest(request.headers.get("X-Token", ""), TOKEN):
         return jsonify(error="unauthorized"), 401
 
@@ -193,7 +246,7 @@ def ping():
         return jsonify(error=f"{BE.name} آماده نیست" + (" (اکسپرت FxBridge در MT4 وصل نیست)" if BE.name == "MT4" else "")), 503
     return jsonify(login=a["login"], server=a["server"], demo=a["demo"], balance=a["balance"], equity=a["equity"],
                    currency=a["currency"], allow_real=ALLOW_REAL, max_lot=MAX_LOT, algo=a["algo"],
-                   ai=bool(ai_conf()["key"]), tg=bool(all(tg_conf())), platform=BE.name)
+                   ai=bool(ai_conf()["key"]), tg=bool(all(tg_conf())), platform=BE.name, stream_key=STREAM_KEY)
 
 
 @app.get("/api/candles")
@@ -229,6 +282,7 @@ def positions():
 
 
 STREAMS = {"n": 0}
+_streams_lock = threading.Lock()
 
 
 @app.get("/api/stream")
@@ -236,11 +290,12 @@ def stream():
     """قیمت زنده و پوزیشن‌ها به‌صورت Server-Sent Events (بدون پرس‌وجوی مکرر)."""
     sym = request.args["symbol"]
     b = _cur()
-    if STREAMS["n"] >= 8:
-        return jsonify(error="تعداد اتصال‌های زنده زیاد است"), 429
+    with _streams_lock:
+        if STREAMS["n"] >= 8:
+            return jsonify(error="تعداد اتصال‌های زنده زیاد است"), 429
+        STREAMS["n"] += 1
 
     def gen():
-        STREAMS["n"] += 1
         try:
             yield "retry: 3000\n\n"
             last_t, last_p, t_pos, t_ka = None, "", 0.0, time.time()
@@ -272,15 +327,39 @@ def stream():
                     yield "event: ka\ndata: 1\n\n"
                 time.sleep(0.1)
         finally:
-            STREAMS["n"] -= 1
+            with _streams_lock:
+                STREAMS["n"] -= 1
 
     return Response(gen(), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
+ORDER_LOCK = threading.Lock()
+ORDER_SEEN = {}  # client_id -> (زمان، پاسخ)؛ جلوگیری از ثبت دوباره‌ی سفارش با دوبار لمس یا تلاش مجدد شبکه
+
+
+def _dedupe(cid):
+    now = time.time()
+    for k in [k for k, v in ORDER_SEEN.items() if now - v[0] > 120]:
+        ORDER_SEEN.pop(k, None)
+    return ORDER_SEEN.get(cid) if cid else None
+
+
 @app.post("/api/order")
 def order():
     d = request.get_json(force=True) or {}
+    cid = str(d.get("cid") or "")[:64]
+    with ORDER_LOCK:
+        hit = _dedupe(cid)
+        if hit:
+            return jsonify(dict(hit[1], duplicate=True))
+        resp = make_response(_order_locked(d))
+        if cid and resp.status_code == 200:
+            ORDER_SEEN[cid] = (time.time(), resp.get_json())
+        return resp
+
+
+def _order_locked(d):
     g = guard()
     _sp_err = _check_spread_guard(d.get("symbol"))
     if _sp_err:
@@ -288,7 +367,11 @@ def order():
     if g:
         return jsonify(error=g), 403
     sym, side, typ = d["symbol"], d["side"], d.get("type", "mkt")
+    if side not in ("B", "S"):
+        return jsonify(error="جهت معامله نامعتبر"), 400
     lots, sl, tp = float(d["lots"]), float(d.get("sl") or 0), float(d.get("tp") or 0)
+    if lots <= 0:
+        return jsonify(error="حجم باید بیشتر از صفر باشد"), 400
     info = BE.symbol_info(sym)
     if info is None:
         return jsonify(error="نماد پیدا نشد"), 404
@@ -317,7 +400,9 @@ def order():
         return jsonify(error="قوانین ریسک: " + why), 403
     if tp and ((side == "B" and tp <= price) or (side == "S" and tp >= price)):
         return jsonify(error="TP در سمت اشتباه است"), 400
-    return jsonify(BE.order(sym, side, typ, lots, price, sl, tp))
+    res = BE.order(sym, side, typ, lots, price, sl, tp)
+    log.info("order %s %s %s lots=%s sl=%s tp=%s -> %s", sym, side, typ, lots, sl, tp, res)
+    return jsonify(res)
 
 
 @app.post("/api/modify")
@@ -339,9 +424,14 @@ def close():
         return jsonify(error=g), 403
     d = request.get_json(force=True)
     k = (BE.name.lower(), int(d["ticket"]))
+    vol = d.get("volume")
+    if vol is not None:
+        vol = float(vol)
+        if not vol > 0:
+            return jsonify(error="حجم بستن نامعتبر است"), 400
     MANUAL[k] = time.time()  # بستن دستی از اپ؛ در پیام تلگرام «دستی» نوشته می‌شود
     try:
-        return jsonify(BE.close(int(d["ticket"]), d.get("volume")))
+        return jsonify(BE.close(int(d["ticket"]), vol))
     except Exception:
         MANUAL.pop(k, None)
         raise
@@ -380,7 +470,7 @@ def close_bulk():
     mode = str(d.get("mode") or "all").lower()  # all | winners | losers | partial
     sym_filter = str(d.get("symbol") or "").strip()
     ps, _ = BE.positions()
-    closed = []
+    closed, failed = [], []
     for p in ps:
         if sym_filter and p.get("symbol") != sym_filter:
             continue
@@ -403,16 +493,18 @@ def close_bulk():
         try:
             res = BE.close(int(p["ticket"]), vol)
             closed.append({"ticket": p["ticket"], "volume": vol or p["lots"], "res": res})
-        except Exception:
+        except Exception as ex:
             MANUAL.pop(k, None)
+            failed.append({"ticket": p["ticket"], "error": getattr(ex, "msg", str(ex))})
     if mode == "all" and not sym_filter:
-        os_, _ = BE.orders()
+        os_ = BE.positions()[1]  # (پوزیشن‌ها، سفارش‌های pending)؛ تابع BE.orders() وجود ندارد و «بستن همه» کرش می‌کرد
         for o in os_:
             try:
                 BE.cancel(int(o["ticket"]))
-            except Exception:
-                pass
-    return jsonify(ok=1, closed=closed)
+            except Exception as ex:
+                failed.append({"ticket": o["ticket"], "error": getattr(ex, "msg", str(ex))})
+    log.info("close_bulk mode=%s symbol=%s closed=%d failed=%d", mode, sym_filter or "*", len(closed), len(failed))
+    return jsonify(ok=0 if failed and not closed else 1, closed=closed, failed=failed)
 
 
 @app.get("/api/symbols")
@@ -626,7 +718,7 @@ def call_claude(prompt):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise RuntimeError("ANTHROPIC_API_KEY روی VPS تنظیم نشده است (فایل run.bat)")
-    body = _json.dumps({"model": os.environ.get("AI_MODEL", "claude-sonnet-4-5"), "max_tokens": 4500,
+    body = _json.dumps({"model": os.environ.get("AI_MODEL", "claude-sonnet-5-5"), "max_tokens": 4500,
                         "messages": [{"role": "user", "content": prompt}]}).encode()
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
@@ -702,19 +794,37 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 
 
 def _load(name, default):
+    p = os.path.join(BASE, name)
     try:
-        with open(os.path.join(BASE, name), encoding="utf-8") as f:
+        with open(p, encoding="utf-8") as f:
             return _json.load(f)
-    except Exception:
+    except FileNotFoundError:
+        return default
+    except Exception as e:
+        log.error("فایل %s خراب است (%s)؛ نسخه‌ی خراب به .corrupt منتقل شد", name, e)
+        try:
+            os.replace(p, p + ".corrupt")
+        except Exception:
+            pass
         return default
 
 
+_save_lock = threading.Lock()
+
+
 def _save(name, data):
+    """نوشتن اتمی: اگر برق/برنامه وسط نوشتن قطع شود، فایل قبلی سالم می‌ماند."""
+    p = os.path.join(BASE, name)
+    tmp = p + ".tmp"
     try:
-        with open(os.path.join(BASE, name), "w", encoding="utf-8") as f:
-            _json.dump(data, f, ensure_ascii=False)
+        with _save_lock:
+            with open(tmp, "w", encoding="utf-8") as f:
+                _json.dump(data, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, p)
     except Exception:
-        pass
+        log_once("save:" + name, f"ذخیره {name} ناموفق بود")
 
 
 MAX_SPREAD_CFG = _load("max_spread.json", {"enabled": False, "max_pips": 0.0, "by_symbol": {}})
@@ -846,7 +956,7 @@ def ai_conf():
     prov = (f.get("provider") or os.environ.get("AI_PROVIDER") or "anthropic").lower()
     key = f.get("key") or os.environ.get("AI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or ""
     base = f.get("base_url") or os.environ.get("AI_BASE_URL") or ""
-    model = f.get("model") or os.environ.get("AI_MODEL") or ("claude-sonnet-4-5" if prov == "anthropic" else "")
+    model = f.get("model") or os.environ.get("AI_MODEL") or ("claude-sonnet-5-5" if prov == "anthropic" else "")
     return dict(provider=prov, key=key, base_url=base, model=model)
 
 
@@ -940,19 +1050,23 @@ def talerts_del():
 
 def talerts_step():
     with tlock:
-        hit = []
-        for a in TALERTS:
-            try:
-                t = (BACKENDS.get(a.get("pf")) or DEFAULT).tick(a["symbol"])
-            except BErr:
-                t = None
-            if t and ((a["up"] and t["bid"] >= a["price"]) or (not a["up"] and t["bid"] <= a["price"])):
-                hit.append((a, t["bid"]))
-        for a, p in hit:
-            tg_send(f"🔔 <b>هشدار قیمت {a['symbol']}</b>\nقیمت به {a['price']} رسید (الان {p})")
-            TALERTS.remove(a)
-        if hit:
+        snap = list(TALERTS)
+    hit = []
+    for a in snap:  # قیمت‌گیری (ممکن است ثانیه‌ها طول بکشد) بیرون از قفل
+        try:
+            t = (BACKENDS.get(a.get("pf")) or DEFAULT).tick(a["symbol"])
+        except BErr:
+            t = None
+        if t and ((a["up"] and t["bid"] >= a["price"]) or (not a["up"] and t["bid"] <= a["price"])):
+            hit.append((a, t["bid"]))
+    if hit:
+        with tlock:
+            for a, _ in hit:
+                if a in TALERTS:
+                    TALERTS.remove(a)
             _save("talerts.json", TALERTS)
+        for a, p in hit:
+            tg_send(f"🔔 <b>هشدار قیمت {H(a['symbol'])}</b>\nقیمت به {a['price']} رسید (الان {p})")
     return len(hit)
 
 
@@ -971,6 +1085,7 @@ def guard_step(now=None):
     if not GUARD["enabled"] or BE.account() is None:
         return 0
     now = now or time.time()
+    GDONE.difference_update({k for k in GDONE if k[2] < now - 7200})  # جلوگیری از رشد بی‌پایان
     try:
         cal = cached("cal", 1800, load_calendar)
     except Exception:
@@ -996,7 +1111,7 @@ def guard_step(now=None):
                 if k not in GDONE and dt > 0:
                     GDONE.add(k)
                     glog(f"هشدار برای {p['symbol']}: خبر {label}")
-                    tg_send(f"⚠️ <b>خبر مهم نزدیک است</b>\n{p['symbol']} باز است\n{label}\nحدود {int(dt // 60)} دقیقه دیگر")
+                    tg_send(f"⚠️ <b>خبر مهم نزدیک است</b>\n{H(p['symbol'])} باز است\n{H(label)}\nحدود {int(dt // 60)} دقیقه دیگر")
                 continue
             g = guard()
             if g:
@@ -1013,7 +1128,7 @@ def guard_step(now=None):
                 IGNORE.pop((BE.name.lower(), p["ticket"]), None)
                 ok = False
             glog(f"{'بسته شد' if ok else 'بستن ناموفق'}: {p['symbol']} #{p['ticket']} قبل از خبر {label}")
-            tg_send(f"{'🛡 معامله بسته شد' if ok else '❗ بستن ناموفق'}\n{p['symbol']} #{p['ticket']}\nقبل از خبر {label}")
+            tg_send(f"{'🛡 معامله بسته شد' if ok else '❗ بستن ناموفق'}\n{H(p['symbol'])} #{p['ticket']}\nقبل از خبر {H(label)}")
             acted += 1 if ok else 0
             break
     return acted
@@ -1117,10 +1232,6 @@ def _bridge_health_step():
                 tg_send("⚠️ <b>هشدار: اتصال پل به ترمینال معاملاتی یا اینترنت قطع شد</b>")
 
 def trail_step():
-    try:
-        _bridge_health_step()
-    except Exception:
-        pass
     for k, b in list(BACKENDS.items()):
         rules = [t for t in TRAILS if t["pf"] == k]
         if not rules:
@@ -1136,12 +1247,16 @@ def trail_step():
             for r in rules:
                 p = ps.get(r["ticket"])
                 if p is None:
+                    r["miss"] = r.get("miss", 0) + 1
+                    if r["miss"] < 4:  # چند ثانیه صبر؛ خالی آمدن لحظه‌ای لیست نباید قانون تریلینگ را پاک کند
+                        continue
                     with trlock:
                         if r in TRAILS:
                             TRAILS.remove(r)
                             _save("trails.json", TRAILS)
                     CLOSED_TRAIL.add((k, r["ticket"]))
                     continue
+                r["miss"] = 0
                 if not p["sl"] or time.time() < r.get("retry", 0):
                     continue
                 try:
@@ -1177,6 +1292,7 @@ def trail_step():
 
 # ===================== اعلان تلگرام وقتی معامله بسته شد (TP / SL / ...) =====================
 KNOWN, PENDING_CL, IGNORE, MANUAL = {}, [], {}, {}
+EMPTY_SEEN = {}
 
 
 def _tg_on(key):
@@ -1192,7 +1308,7 @@ def _notify_open(k, p):
         return
     tag = AUTOTAG.pop((k, p["ticket"]), None)
     lines = ["🤖 <b>معامله خودکار باز شد</b>" if tag else "📈 <b>معامله باز شد</b>",
-             f"{p['symbol']} · {_side_fa(p)} · {p['lots']} لات · {BACKENDS[k].name} #{p['ticket']}",
+             f"{H(p['symbol'])} · {_side_fa(p)} · {p['lots']} لات · {BACKENDS[k].name} #{p['ticket']}",
              f"قیمت ورود: {p['price']}"]
     lv = []
     if p.get("sl"):
@@ -1202,7 +1318,7 @@ def _notify_open(k, p):
     if lv:
         lines.append(" · ".join(lv))
     if tag:
-        lines.append("دلیل: " + tag)
+        lines.append("دلیل: " + H(tag))
     tg_send("\n".join(lines))
 
 
@@ -1232,7 +1348,11 @@ def _resolve_close(it, now):
     reason = out.get("reason") if out else None
     kind = "close"
     if out:
-        tol = abs(price) * 0.0005
+        try:  # تلورانس بر اساس پیپ؛ ۰٫۰۵٪ قیمت (حدود ۵۰ پیپ در EURUSD) باعث اشتباه گرفتن بستن دستی با TP/SL می‌شد
+            _inf = b.symbol_info(p["symbol"]) or {}
+            tol = _pipsize(_inf) * 3 if _inf else abs(price) * 0.0002
+        except Exception:
+            tol = abs(price) * 0.0002
         if reason == 5 or (reason is None and p["tp"] and abs(price - p["tp"]) <= tol):
             kind = "tp"
         elif reason == 4 or (reason is None and p["sl"] and abs(price - p["sl"]) <= tol):
@@ -1257,7 +1377,7 @@ def _resolve_close(it, now):
         except Exception:
             cur = ""
         lots = partial if partial else p["lots"]
-        lines = [head, f"{p['symbol']} · {_side_fa(p)} · {lots} لات · {b.name} #{p['ticket']}"]
+        lines = [head, f"{H(p['symbol'])} · {_side_fa(p)} · {lots} لات · {b.name} #{p['ticket']}"]
         lines.append(f"ورود {p['price']}" + (f" ← خروج {price}" if price is not None else ""))
         lines.append(f"{'سود' if total >= 0 else 'زیان'}: {total:+.2f} {cur}".strip() + ("" if out else " (تقریبی)"))
         if partial:
@@ -1282,6 +1402,13 @@ def closes_step():
             except BErr:
                 continue
             prev = KNOWN.get(k)
+            if prev and not cur:
+                # همه‌ی پوزیشن‌ها یک‌دفعه ناپدید شدند؛ ممکن است خطای لحظه‌ای MT4/MT5 باشد: یک دور صبر کن
+                EMPTY_SEEN[k] = EMPTY_SEEN.get(k, 0) + 1
+                if EMPTY_SEEN[k] < 2:
+                    continue
+            else:
+                EMPTY_SEEN[k] = 0
             KNOWN[k] = cur
             if prev is None:
                 continue
@@ -1533,7 +1660,7 @@ def ema_loop():
                 last = time.time()
                 ema_scan_once()
         except Exception:
-            pass
+            log_once("ema_loop", "خطا در حلقه هشدار EMA")
 
 
 # ===================== SL/TP خودکار و معامله خودکار (جایگزین بخش‌های اکسپرت EMA_MultiPair_Alert) =====================
@@ -1742,7 +1869,7 @@ def auto_trade_from_alert(b, sym, tfk, name, level, row):
     except Exception as e:
         why = str(e)[:120]
     if why:
-        tg_send(f"🤖 <b>معامله خودکار انجام نشد</b>\n{sym} · {name} · {EMA_TFL[tfk]}\nدلیل: {why}")
+        tg_send(f"🤖 <b>معامله خودکار انجام نشد</b>\n{sym} · {name} · {EMA_TFL[tfk]}\nدلیل: {H(why)}")
 
 
 def autosltp_step():
@@ -1789,11 +1916,11 @@ def autosltp_step():
                                 tp = round(cur + d * td, dg)
                     b.modify(p["ticket"], sl, tp)
                     AUTOSLTP_TRIES[key] = 99
-                    tg_send(f"🛡 <b>SL/TP خودکار گذاشته شد</b>\n{p['symbol']} · {'خرید' if d == 1 else 'فروش'} · {lots} لات · {b.name} #{p['ticket']}\n"
+                    tg_send(f"🛡 <b>SL/TP خودکار گذاشته شد</b>\n{H(p['symbol'])} · {'خرید' if d == 1 else 'فروش'} · {lots} لات · {b.name} #{p['ticket']}\n"
                             f"SL: {sl or '—'} · TP: {tp or '—'}")
                 except BErr as e:
                     if AUTOSLTP_TRIES[key] >= 3:
-                        tg_send(f"🛡 SL/TP خودکار برای {p['symbol']} #{p['ticket']} ناموفق بود: {e.msg}")
+                        tg_send(f"🛡 SL/TP خودکار برای {H(p['symbol'])} #{p['ticket']} ناموفق بود: {H(e.msg)}")
         finally:
             _tl.be = None
 
@@ -1803,7 +1930,8 @@ def background_loop():
     while True:
         time.sleep(1)
         n += 1
-        for fn, every in ((trail_step, 1), (autosltp_step, 3), (closes_step, 2), (talerts_step, 2), (_guard_all, 16)):
+        for fn, every in ((trail_step, 1), (autosltp_step, 3), (closes_step, 2), (talerts_step, 2), (_guard_all, 16),
+                          (_bridge_health_step, 5)):
             if n % every:
                 continue
             try:
@@ -1813,7 +1941,7 @@ def background_loop():
                     continue
                 fn()
             except Exception:
-                pass
+                log_once("bg:" + fn.__name__, f"خطا در حلقه پس‌زمینه {fn.__name__}")
 
 
 def _guard_all():

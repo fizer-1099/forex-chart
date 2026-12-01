@@ -6,3 +6,10 @@ mt5-bridge/__pycache__/
 desktop/app/
 desktop/dist/
 desktop/node_modules/
+mt5-bridge/*.log
+mt5-bridge/*.corrupt
+mt5-bridge/*.tmp
+server/*.corrupt
+server/*.tmp
+.env
+*.zip

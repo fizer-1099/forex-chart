@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Syntax check (server, desktop, service worker)
+        run: |
+          node --check server/index.js
+          node --check desktop/main.js
+          node --check tools/vendor-lw.js
+          node --check app/sw.js
+      - name: Syntax check (inline scripts of the app)
+        run: node tools/check-app.js app/index.html
+      - name: Bridge tests (fake MT4 EA)
+        run: |
+          pip install flask flask-cors waitress certifi
+          python -m py_compile mt5-bridge/mt5_bridge.py mt5-bridge/backends.py
+          python mt5-bridge/tests/test_bridge.py

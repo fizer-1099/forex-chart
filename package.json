@@ -1,4 +1,10 @@
 {
- "name":"forex-chart-app","version":"1.0.0","private":true,
- "dependencies":{"@capacitor/core":"^6.0.0","@capacitor/cli":"^6.0.0","@capacitor/android":"^6.0.0"}
+  "name": "forex-chart-app",
+  "version": "49.0.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  }
 }

@@ -47,6 +47,17 @@ MT4_HINTS = {
     4110: "خرید (Long) مجاز نیست", 4111: "فروش (Short) مجاز نیست",
 }
 
+def _locked(fn):
+    """کتابخانه MetaTrader5 برای چند ریسمان همزمان ایمن نیست (SSE + حلقه‌های پس‌زمینه + درخواست‌ها)؛ همه‌ی فراخوانی‌ها پشت‌سرهم اجرا می‌شوند."""
+    import functools
+
+    @functools.wraps(fn)
+    def w(self, *a, **k):
+        with self.lock:
+            return fn(self, *a, **k)
+    return w
+
+
 _SYM_RE = re.compile(r"[A-Za-z0-9._#\-+]{1,32}")
 
 
@@ -87,7 +98,8 @@ class Mt5Backend:
         self.PEND = {"bl": mt5.ORDER_TYPE_BUY_LIMIT, "sl": mt5.ORDER_TYPE_SELL_LIMIT,
                      "bs": mt5.ORDER_TYPE_BUY_STOP, "ss": mt5.ORDER_TYPE_SELL_STOP}
         self.PEND_BACK = {v: (k, "B" if k[0] == "b" else "S") for k, v in self.PEND.items()}
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self._off = (0.0, 0)  # (زمان محاسبه، مقدار) — کش اختلاف ساعت سرور بروکر
 
     def start(self):
         m = self.m
@@ -100,16 +112,24 @@ class Mt5Backend:
 
     def offset(self):
         m = self.m
-        if self.off_h is not None:
+        if self.off_h not in (None, ""):
             return int(float(self.off_h) * 3600)
+        ts, val = self._off
+        if time.time() - ts < 60:  # قبلاً در هر تیک چند بار محاسبه می‌شد
+            return val
         for s in ("EURUSD", "XAUUSD", "BTCUSD"):  # تشخیص تقریبی؛ اگر بازار بسته است MT5_UTC_OFFSET را بدهید
             t = m.symbol_info_tick(s)
             if t:
                 d = t.time - time.time()
                 if abs(d - round(d / 3600) * 3600) < 120 and abs(d) < 15 * 3600:
-                    return int(round(d / 3600) * 3600)
-        return 0
+                    val = int(round(d / 3600) * 3600)
+                    self._off = (time.time(), val)
+                    return val
+        # تشخیص نشد (مثلاً آخر هفته): آخرین مقدار درست را نگه دار تا کندل‌ها جابه‌جا نشوند
+        self._off = (time.time() - 30, val)
+        return val
 
+    @_locked
     def account(self):
         m = self.m
         a = m.account_info()
@@ -136,6 +156,7 @@ class Mt5Backend:
             raise BErr(f"{r.retcode}: {HINTS.get(r.retcode, '')} ({r.comment})", 400)
         return dict(ticket=r.order or r.deal, comment=r.comment)
 
+    @_locked
     def candles(self, sym, tf, n):
         m = self.m
         t = self.TF.get(tf)
@@ -150,6 +171,7 @@ class Mt5Backend:
         return d, [[int(x["time"]) - off, round(float(x["open"]), d), round(float(x["high"]), d),
                     round(float(x["low"]), d), round(float(x["close"]), d)] for x in r]
 
+    @_locked
     def tick(self, sym):
         m = self.m
         m.symbol_select(sym, True)
@@ -158,6 +180,7 @@ class Mt5Backend:
             return None
         return dict(bid=t.bid, ask=t.ask, time=t.time - self.offset())
 
+    @_locked
     def positions(self):
         m, off = self.m, self.offset()
         pp, oo = m.positions_get(), m.orders_get()
@@ -171,6 +194,7 @@ class Mt5Backend:
                for o in oo if o.type in self.PEND_BACK]
         return ps, os_
 
+    @_locked
     def symbol_info(self, sym):
         i = self.m.symbol_info(sym)
         if i is None:
@@ -192,6 +216,7 @@ class Mt5Backend:
             return m.ORDER_FILLING_FOK
         return m.ORDER_FILLING_RETURN
 
+    @_locked
     def order(self, sym, side, typ, lots, price, sl, tp):
         m = self.m
         m.symbol_select(sym, True)
@@ -200,6 +225,8 @@ class Mt5Backend:
             otype, action = self.PEND[typ], m.TRADE_ACTION_PENDING
         else:
             t = m.symbol_info_tick(sym)
+            if t is None:
+                raise BErr("قیمت نماد در دسترس نیست", 503)
             otype = m.ORDER_TYPE_BUY if side == "B" else m.ORDER_TYPE_SELL
             price, action = (t.ask if side == "B" else t.bid), m.TRADE_ACTION_DEAL
         req = dict(action=action, symbol=sym, volume=lots, type=otype, price=price, sl=sl, tp=tp, deviation=20,
@@ -207,6 +234,7 @@ class Mt5Backend:
         with self.lock:
             return self._done(m.order_send(req))
 
+    @_locked
     def modify(self, ticket, sl, tp):
         m = self.m
         p = m.positions_get(ticket=int(ticket))
@@ -216,6 +244,7 @@ class Mt5Backend:
         with self.lock:
             return self._done(m.order_send(req))
 
+    @_locked
     def modify_order(self, ticket, price, sl, tp):
         m = self.m
         o = m.orders_get(ticket=int(ticket))
@@ -225,6 +254,7 @@ class Mt5Backend:
         with self.lock:
             return self._done(m.order_send(req))
 
+    @_locked
     def close(self, ticket, volume=None, guard=False):
         m = self.m
         p = m.positions_get(ticket=int(ticket))
@@ -239,6 +269,8 @@ class Mt5Backend:
         if vol < info.volume_min:
             raise BErr("حجم نامعتبر", 400)
         t = m.symbol_info_tick(p.symbol)
+        if t is None or info is None:
+            raise BErr("قیمت نماد در دسترس نیست", 503)
         buy = p.type == m.POSITION_TYPE_BUY
         req = dict(action=m.TRADE_ACTION_DEAL, symbol=p.symbol, volume=vol, position=p.ticket,
                    type=m.ORDER_TYPE_SELL if buy else m.ORDER_TYPE_BUY, price=t.bid if buy else t.ask,
@@ -247,14 +279,17 @@ class Mt5Backend:
         with self.lock:
             return self._done(m.order_send(req))
 
+    @_locked
     def cancel(self, ticket):
         m = self.m
         with self.lock:
             return self._done(m.order_send(dict(action=m.TRADE_ACTION_REMOVE, order=int(ticket))))
 
+    @_locked
     def symbols(self, allv):
         return [x.name for x in (self.m.symbols_get() or []) if allv or x.visible]
 
+    @_locked
     def watch(self, symbols):
         m, out = self.m, []
         for s in symbols:
@@ -265,6 +300,7 @@ class Mt5Backend:
             out.append(dict(symbol=s, bid=tk.bid, ask=tk.ask, chg=getattr(i, "price_change", 0)))
         return out
 
+    @_locked
     def history(self, t0, t1):
         m, off = self.m, self.offset()
         deals = m.history_deals_get(datetime.fromtimestamp(t0 - 2 * 86400), datetime.fromtimestamp(t1 + 2 * 86400))
@@ -279,6 +315,7 @@ class Mt5Backend:
                             reason=getattr(d, "reason", None)))
         return out
 
+    @_locked
     def margin(self, sym, side, lots):
         m = self.m
         t = m.symbol_info_tick(sym)

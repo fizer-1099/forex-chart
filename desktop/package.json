@@ -1,6 +1,6 @@
 {
   "name": "forex-chart-desktop",
-  "version": "1.0.0",
+  "version": "49.0.0",
   "description": "Forex Chart - Windows app",
   "main": "main.js",
   "private": true,
@@ -15,9 +15,21 @@
   "build": {
     "appId": "com.example.forexchart.desktop",
     "productName": "Forex Chart",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "app/**/*"],
-    "win": { "target": ["portable"], "icon": "app/icon-512.png" },
-    "portable": { "artifactName": "ForexChart-Windows.exe" }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "app/icon-512.png"
+    },
+    "portable": {
+      "artifactName": "ForexChart-Windows.exe"
+    }
   }
 }
