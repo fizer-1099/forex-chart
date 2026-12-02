@@ -169,7 +169,7 @@ class Mt5Backend:
             raise BErr(f"دیتا برای {sym} پیدا نشد", 404)
         d, off = info.digits, self.offset()
         return d, [[int(x["time"]) - off, round(float(x["open"]), d), round(float(x["high"]), d),
-                    round(float(x["low"]), d), round(float(x["close"]), d)] for x in r]
+                    round(float(x["low"]), d), round(float(x["close"]), d), int(x["tick_volume"])] for x in r]  # عنصر ششم: حجم تیکی (برای اندیکاتورهای حجمی)
 
     @_locked
     def tick(self, sym):
@@ -449,8 +449,10 @@ class Mt4Backend:
         for ln in lines[1:]:
             if not ln.strip():
                 continue
-            t, o, h, l, c = ln.strip().split(",")
-            rows.append([int(t) - off, float(o), float(h), float(l), float(c)])
+            p = ln.strip().split(",")
+            # فیلد ششم (حجم تیکی) را اکسپرت جدید می‌فرستد؛ اکسپرت قدیمی فقط ۵ فیلد دارد و حجم ۰ می‌شود
+            vol = int(float(p[5])) if len(p) > 5 and p[5] else 0
+            rows.append([int(p[0]) - off, float(p[1]), float(p[2]), float(p[3]), float(p[4]), vol])
         if not rows:
             raise BErr(f"دیتا برای {sym} پیدا نشد", 404)
         return digits, rows
@@ -466,12 +468,12 @@ class Mt4Backend:
         f = sec // (base * 60)
         digits, rows = self._rates(sym, base, n * f + f)
         off, out, cur = self.offset(), [], None
-        for t, o, h, l, c in rows:
+        for t, o, h, l, c, v in rows:
             k = ((t + off) // sec) * sec - off
             if cur and cur[0] == k:
-                cur[2], cur[3], cur[4] = max(cur[2], h), min(cur[3], l), c
+                cur[2], cur[3], cur[4], cur[5] = max(cur[2], h), min(cur[3], l), c, cur[5] + v
             else:
-                cur = [k, o, h, l, c]
+                cur = [k, o, h, l, c, v]
                 out.append(cur)
         return digits, out[-n:]
 

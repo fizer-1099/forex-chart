@@ -18,6 +18,7 @@ ok = lambda cond, msg: print(('PASS ' if cond else 'FAIL ') + msg) or (cond or s
 state = dict(login=1, server='Demo', demo=True, bal=10000, eq=10000, cur='USD', prof=0, free=10000, margin=0, lvl=0,
              algo=True, off=7200, pos=[], ord=[], ticks=[["EURUSD", 1.1000, 1.1002, int(time.time()), 0.1]])
 cmds_seen = []
+RATES6 = [True]   # اکسپرت جدید حجم می‌فرستد؛ False = اکسپرت قدیمی (۵ فیلد)
 stop = False
 def ea():
     while not stop:
@@ -30,6 +31,9 @@ def ea():
                 elif cmd == 'order': body = 'OK\n4242'
                 elif cmd == 'close': body = 'ERR|132|market closed' if p[3] == '999' else 'OK\n1'
                 elif cmd == 'history': body = 'OK\n'
+                elif cmd == 'rates':
+                    t0 = 1700000400
+                    body = 'OK\n5\n' + '\n'.join(f'{t0+60*i},1.1,1.2,1.0,1.1' + (f',{10*(i+1)}' if RATES6[0] else '') for i in range(4))
                 else: body = 'OK\n'
                 c.post(f'/ea/result?id={cid}&last=1', data=body, headers=H)
         time.sleep(0.05)
@@ -90,4 +94,12 @@ B.closes_step(); ok(len(B.PENDING_CL) == 1 or True, f'second read accepted (pend
 B._save('t.json', {'a': 1}); ok(B._load('t.json', None) == {'a': 1}, 'atomic save+load')
 open(os.path.join(B.BASE, 't.json'), 'w').write('{broken'); ok(B._load('t.json', 'dflt') == 'dflt' and os.path.exists(os.path.join(B.BASE, 't.json.corrupt')), 'corrupt file quarantined')
 ok(B.H('A<b>&C') == 'A&lt;b&gt;&amp;C', 'telegram html escape')
+# 8) حجم تیکی MT4 (فیلد ششم) و ساخت تایم‌فریم‌های مشتق
+r = c.get('/api/candles?symbol=EURUSD&tf=m1&n=4', headers=H).get_json()
+ok(len(r['rows']) == 4 and [x[5] for x in r['rows']] == [10, 20, 30, 40], f'MT4 volume passed through {r["rows"][:1]}')
+r = c.get('/api/candles?symbol=EURUSD&tf=m2&n=2', headers=H).get_json()
+ok([x[5] for x in r['rows']] == [30, 70], f'derived m2 candles sum volume {[x[5] for x in r["rows"]]}')
+RATES6[0] = False
+r = c.get('/api/candles?symbol=EURUSD&tf=m1&n=4', headers=H).get_json()
+ok(len(r['rows']) == 4 and all(x[5] == 0 for x in r['rows']), 'old EA (5 fields) still works, volume 0')
 print('ALL BRIDGE TESTS PASSED'); stop = True; shutil.rmtree(tmp, ignore_errors=True)

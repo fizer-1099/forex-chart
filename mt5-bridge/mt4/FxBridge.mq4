@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
 #property copyright "forex-chart"
-#property version   "1.00"
+#property version   "1.10"
 #property strict
 
 input string BridgeUrl   = "http://127.0.0.1";     // Bridge URL (must be allowed in Tools>Options>Expert Advisors)
@@ -358,7 +358,8 @@ void CmdRates(string id, string sym, int tfmin, int n)
      {
       StringAdd(buf, IntegerToString((long)iTime(sym, tfmin, i)) + "," +
                 DoubleToString(iOpen(sym, tfmin, i), dg) + "," + DoubleToString(iHigh(sym, tfmin, i), dg) + "," +
-                DoubleToString(iLow(sym, tfmin, i), dg) + "," + DoubleToString(iClose(sym, tfmin, i), dg) + "\n");
+                DoubleToString(iLow(sym, tfmin, i), dg) + "," + DoubleToString(iClose(sym, tfmin, i), dg) + "," +
+                IntegerToString((long)iVolume(sym, tfmin, i)) + "\n");
       cnt++;
       if(cnt >= 2000 && i > 0)
         {
