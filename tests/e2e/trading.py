@@ -30,7 +30,7 @@ with sync_playwright() as p:
     ok(pg.evaluate("document.querySelectorAll('.m52pill[data-t=\"1002\"]').length")==0 and pg.evaluate("document.querySelectorAll('.m52pill').length")==4,'selected position moves from pill to SL/TP tags')
     # --- پنل مدیریت ---
     pg.evaluate("openTrade()"); pg.wait_for_timeout(400)
-    ok(pg.evaluate("!!document.querySelector('.t52card')&&!!document.getElementById('tcp')&&!!document.getElementById('thf')&&!!document.getElementById('trf')&&!!document.getElementById('ttr')&&!!document.getElementById('tca')"),'manage panel: card + all actions present')
+    ok(pg.evaluate("!!document.querySelector('.t52card')&&!!document.getElementById('tcp')&&!!document.getElementById('thf')&&!!document.querySelector('[data-be=\"0\"]')&&!!document.querySelector('[data-tr]')&&!!document.getElementById('tca')"),'manage panel: card + all actions present')
     ok(pg.evaluate("document.querySelectorAll('.t52chips button').length")==5,'position chips for every position of the symbol')
     ok(pg.evaluate("document.getElementById('t52pl').textContent")=='+44.00$','card shows live P/L of the selected position')
     ok(pg.evaluate("!document.getElementById('tplay')"),'no replay buttons in live mode')
