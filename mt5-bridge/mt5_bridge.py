@@ -1290,6 +1290,122 @@ def trail_step():
             _tl.be = None
 
 
+# ===================== مدیریت خودکار معامله‌های باز: ریسک‌فری + تریلینگ =====================
+MGST = _load("manage_state.json", {})  # "پلتفرم:تیکت" -> {be, skip, r0, seen}
+mglock = threading.Lock()
+MG_RETRY = {}
+
+
+def _mg_one(b, pf, p, st, c):
+    t = b.tick(p["symbol"])
+    if not t:
+        return False
+    d = 1 if p["side"] == "B" else -1
+    price = t["bid"] if d == 1 else t["ask"]
+    info = b.symbol_info(p["symbol"])
+    dg = info["digits"] if info else 5
+    pip = _pipsize(info) if info else 0.0001
+    entry, sl, tp = p["price"], float(p["sl"] or 0), float(p["tp"] or 0)
+    gain = (price - entry) * d
+    changed = False
+
+    def trig(mode, val):
+        if mode == "rr":
+            return st.get("r0", 0) > 0 and gain >= val * st["r0"]
+        if mode == "pct":
+            return tp > 0 and gain >= val / 100.0 * abs(tp - entry)
+        return gain >= val * pip
+
+    if c["be_on"] and not st.get("be"):
+        lock = round(entry + d * c["be_lock"] * pip, dg)
+        if sl and (sl - lock) * d >= -pip * 0.01:  # SL از قبل در ریسک‌فری یا بهتر از آن است
+            st["be"] = True
+            return True
+        if trig(c["be_mode"], c["be_val"]):
+            if (price - lock) * d <= pip:  # هنوز آن‌قدر از قیمت دور نیست که سرور قبول کند
+                return changed
+            b.modify(p["ticket"], lock, tp)
+            st["be"] = True
+            glog(f"ریسک‌فری خودکار {p['symbol']} #{p['ticket']} → SL {lock}")
+            if c.get("notify"):
+                tg_send(f"🛡 <b>ریسک‌فری خودکار</b>\n{H(p['symbol'])} #{p['ticket']}\nSL به {lock} رفت (ورود + {c['be_lock']:g} پیپ)")
+            return True
+    if c["tr_on"] and sl > 0 and (not c["tr_after_be"] or st.get("be") or not c["be_on"]):
+        if any(r["pf"] == pf and r["ticket"] == p["ticket"] for r in TRAILS):  # تریلینگ دستی فعال است؛ تداخل نکنیم
+            return changed
+        if trig(c["tr_mode"], c["tr_start"]):
+            tr = round(price - d * c["tr_dist"] * pip, dg)
+            if (tr - sl) * d > max(c["tr_step"] * pip, pip * 0.1):
+                b.modify(p["ticket"], tr, tp)
+                changed = True
+    return changed
+
+
+def manage_step():
+    c = AUTO_CFG.get("manage") or {}
+    if not c.get("enabled"):
+        return
+    syms = {x.strip().upper() for x in str(c.get("symbols", "")).split(",") if x.strip()}
+    dirty = False
+    for k, b in list(BACKENDS.items()):
+        _tl.be = b
+        try:
+            if b.account() is None or guard():
+                continue
+            try:
+                ps = b.positions()[0]
+            except BErr:
+                continue
+            now = time.time()
+            for p in ps:
+                key = f"{k}:{p['ticket']}"
+                st = MGST.get(key)
+                if st is None:
+                    st = MGST[key] = dict(be=False, skip=False, r0=abs(p["price"] - p["sl"]) if p["sl"] else 0.0, seen=now)
+                    dirty = True
+                elif not st.get("r0") and p["sl"]:
+                    st["r0"] = abs(p["price"] - p["sl"])  # ریسک اولیه برای حالت R:R
+                    dirty = True
+                st["seen"] = now
+                if st.get("skip") or (syms and p["symbol"].upper() not in syms) or now < MG_RETRY.get(key, 0):
+                    continue
+                try:
+                    if _mg_one(b, k, p, st, c):
+                        dirty = True
+                except BErr as e:
+                    MG_RETRY[key] = now + 15
+                    if not st.get("logged"):
+                        st["logged"] = True
+                        glog(f"مدیریت خودکار {p['symbol']} #{p['ticket']} ناموفق: {e.msg}")
+        finally:
+            _tl.be = None
+    old = time.time() - 7 * 86400  # وضعیت معامله‌های بسته‌شده بعد از یک هفته پاک می‌شود
+    for key in [x for x, v in MGST.items() if v.get("seen", 0) < old]:
+        MGST.pop(key, None)
+        dirty = True
+    if dirty:
+        with mglock:
+            _save("manage_state.json", MGST)
+
+
+@app.get("/api/manage/state")
+def manage_state():
+    pf = BE.name.lower()
+    tk = {key.split(":", 1)[1]: dict(be=bool(v.get("be")), skip=bool(v.get("skip"))) for key, v in MGST.items() if key.startswith(pf + ":")}
+    return jsonify(enabled=bool(AUTO_CFG["manage"]["enabled"]), cfg=AUTO_CFG["manage"], tickets=tk)
+
+
+@app.post("/api/manage/skip")
+def manage_skip():
+    d = request.get_json(force=True)
+    key = f"{BE.name.lower()}:{int(d['ticket'])}"
+    with mglock:
+        st = MGST.setdefault(key, dict(be=False, skip=False, r0=0.0, seen=time.time()))
+        st["skip"] = bool(d.get("skip", True))
+        _save("manage_state.json", MGST)
+    return jsonify(ok=1)
+
+
 # ===================== اعلان تلگرام وقتی معامله بسته شد (TP / SL / ...) =====================
 KNOWN, PENDING_CL, IGNORE, MANUAL = {}, [], {}, {}
 EMPTY_SEEN = {}
@@ -1670,6 +1786,10 @@ AUTO_DEF = dict(
                tp_val=40.0, invert=False, one_per_symbol=True, tfs=dict(h1=False, h4=True, d1=True, w1=True)),
     rules=dict(enabled=True, max_open_on=True, max_open=5, daily_loss_on=True, daily_loss_pct=5.0, max_risk_on=True,
                max_risk_pct=2.0, apply_manual=False),
+    # مدیریت خودکار معامله‌های باز (روی سرور؛ با بسته بودن اپ هم کار می‌کند)
+    manage=dict(enabled=False, be_on=True, be_mode="pips", be_val=20.0, be_lock=1.0,
+                tr_on=False, tr_mode="pips", tr_start=30.0, tr_dist=15.0, tr_step=1.0, tr_after_be=True,
+                symbols="", notify=True),
 )
 AUTO_CFG = {}
 AUTOTAG, AUTOSLTP_TRIES = {}, {}
@@ -1726,6 +1846,15 @@ def _auto_valid(src):
     num("rules", "daily_loss_pct", 0.1, 100)
     num("rules", "max_risk_pct", 0.1, 100)
     r["max_open"] = int(r["max_open"])
+    m = c["manage"]
+    for k, lo, hi in (("be_val", 0, 1e5), ("be_lock", 0, 1000), ("tr_start", 0, 1e5), ("tr_dist", 0.1, 1e5), ("tr_step", 0, 1000)):
+        num("manage", k, lo, hi)
+    if m["be_mode"] not in ("pips", "rr", "pct") or m["tr_mode"] not in ("pips", "rr"):
+        raise BErr("حالت ریسک‌فری/تریلینگ خودکار نامعتبر است", 400)
+    msyms = [x.strip() for x in str(m["symbols"]).replace(";", ",").split(",") if x.strip()]
+    if len(msyms) > 40 or any(not re.fullmatch(r"[A-Za-z0-9._#\-+]{1,32}", x) for x in msyms):
+        raise BErr("لیست نمادهای مدیریت خودکار نامعتبر است", 400)
+    m["symbols"] = ",".join(msyms)
     for grp in c:
         for k, v in c[grp].items():
             if isinstance(AUTO_DEF[grp][k], bool):
@@ -1743,7 +1872,11 @@ def auto_get():
 
 @app.post("/api/auto")
 def auto_set():
-    c = _auto_valid(request.get_json(force=True))
+    src = request.get_json(force=True) or {}
+    for g in AUTO_DEF:  # گروهی که ارسال نشده به‌جای بازگشت به پیش‌فرض، مقدار فعلی را نگه می‌دارد
+        if g not in src and g in AUTO_CFG:
+            src[g] = AUTO_CFG[g]
+    c = _auto_valid(src)
     with autolock:
         AUTO_CFG.clear()
         AUTO_CFG.update(c)
@@ -1931,7 +2064,7 @@ def background_loop():
         time.sleep(1)
         n += 1
         for fn, every in ((trail_step, 1), (autosltp_step, 3), (closes_step, 2), (talerts_step, 2), (_guard_all, 16),
-                          (_bridge_health_step, 5)):
+                          (_bridge_health_step, 5), (manage_step, 2)):
             if n % every:
                 continue
             try:

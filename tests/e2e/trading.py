@@ -62,6 +62,12 @@ with sync_playwright() as p:
     pg.click('#tplpr [data-lp="0.1"]'); pg.wait_for_timeout(100)
     ok(abs(pg.evaluate("DRAFT.lots")-0.1)<1e-9 and pg.evaluate("document.getElementById('tplot').value")=='0.1','preset sets lots on full page')
     pg.evaluate("buildTP()"); ok(pg.evaluate("document.querySelectorAll('#tplpr').length")==1,'rebuild does not duplicate presets')
+    # مدیریت خودکار برای هر معامله
+    pg.evaluate("closeTrade();window.__skips=[];window.mtTO=async(p)=>({enabled:true,cfg:{enabled:true,be_on:true,be_mode:'pips',be_val:20,be_lock:1,tr_on:true,tr_mode:'pips',tr_start:30,tr_dist:15,tr_step:1,tr_after_be:true,symbols:'',notify:true},tickets:{1001:{be:false,skip:false}}});window.mtPost=async(p,b)=>{window.__skips.push([p,b]);return {ok:1}};0")
+    pg.evaluate("SELT=1001;NEWT=false;syncLpos();openTrade()"); pg.wait_for_timeout(800)
+    txt=pg.inner_text('#t52auto'); ok('ریسک‌فری در +20 پیپ' in txt and 'تریلینگ 15p' in txt,f'per-position auto status: {txt.strip()[:80]!r}')
+    pg.evaluate("document.querySelector('#t52auto [data-am=skip]').click()"); pg.wait_for_timeout(400)
+    sk=pg.evaluate("window.__skips[0]"); ok(sk and sk[0]=='/api/manage/skip' and sk[1]['ticket']==1001 and sk[1]['skip']==True,'toggle sends /api/manage/skip')
     b.close()
 print('PAGE ERRORS:',errs)
 raise SystemExit(1 if bad or errs else 0)

@@ -102,4 +102,47 @@ ok([x[5] for x in r['rows']] == [30, 70], f'derived m2 candles sum volume {[x[5]
 RATES6[0] = False
 r = c.get('/api/candles?symbol=EURUSD&tf=m1&n=4', headers=H).get_json()
 ok(len(r['rows']) == 4 and all(x[5] == 0 for x in r['rows']), 'old EA (5 fields) still works, volume 0')
+
+# 9) مدیریت خودکار: ریسک‌فری و تریلینگ روی سرور
+nowt = int(time.time())
+def setpos(rows, bid):
+    state['pos'] = rows; state['ticks'] = [["EURUSD", bid, bid + 0.0002, nowt, 0.1]]; time.sleep(0.4)
+def mods():
+    return [x for x in cmds_seen if x[0] == 'modify']
+B.AUTO_CFG["manage"].update(enabled=True, be_on=True, be_mode='pips', be_val=20, be_lock=1, tr_on=True, tr_mode='pips', tr_start=30, tr_dist=15, tr_step=1, tr_after_be=True, notify=False, symbols='')
+B.MGST.clear(); B.TRAILS.clear()
+setpos([[301, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1010]], 1.1010)
+cmds_seen.clear(); B.manage_step(); ok(len(mods()) == 0, 'auto BE: +10 pips < trigger -> no change')
+setpos([[301, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1025]], 1.1025)
+B.manage_step(); m = mods()
+ok(len(m) == 1 and abs(float(m[0][1][1]) - 1.1001) < 1e-9, f'auto BE at +25 pips: SL -> entry+1p ({m[0][1] if m else None})')
+ok(B.MGST['mt4:301']['be'] is True, 'BE state remembered')
+setpos([[301, 'EURUSD', 0, 0.1, 1.1000, 1.1001, 1.1100, 3.0, 0, nowt, 1.1050]], 1.1050)
+cmds_seen.clear(); B.manage_step(); m = mods()
+ok(len(m) == 1 and abs(float(m[0][1][1]) - 1.1035) < 1e-9, f'auto trailing (15p behind price) after BE: SL -> 1.1035 ({m[0][1] if m else None})')
+cmds_seen.clear(); setpos([[301, 'EURUSD', 0, 0.1, 1.1000, 1.1035, 1.1100, 3.0, 0, nowt, 1.1040]], 1.1040); B.manage_step()
+ok(len(mods()) == 0, 'trailing never moves SL backwards / for tiny gains')
+# پرش: معامله با skip دست‌نخورده می‌ماند
+r = c.post('/api/manage/skip', json=dict(ticket=302, skip=True), headers=H); ok(r.get_json()['ok'] == 1, 'skip endpoint')
+setpos([[302, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1060]], 1.1060); cmds_seen.clear(); B.manage_step()
+ok(len(mods()) == 0, 'skipped position is not managed')
+st = c.get('/api/manage/state', headers=H).get_json(); ok(st['enabled'] and st['tickets']['302']['skip'] and st['tickets']['301']['be'], 'state endpoint')
+# حالت R:R
+B.MGST.clear(); B.AUTO_CFG["manage"].update(be_mode='rr', be_val=0.5, tr_on=False)
+setpos([[303, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1020]], 1.1020); cmds_seen.clear(); B.manage_step()
+ok(len(mods()) == 0, 'R:R mode: +20p < 0.5R (25p) -> wait')
+setpos([[303, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1026]], 1.1026); B.manage_step()
+ok(len(mods()) == 1, 'R:R mode: +26p >= 0.5R -> BE')
+# فروش
+B.MGST.clear(); B.AUTO_CFG["manage"].update(be_mode='pips', be_val=20)
+state['pos'] = [[304, 'EURUSD', 1, 0.1, 1.1000, 1.1050, 1.0900, 3.0, 0, nowt, 1.0975]]; state['ticks'] = [["EURUSD", 1.0975, 1.0977, nowt, 0.1]]; time.sleep(0.4); cmds_seen.clear(); B.manage_step(); m = mods()
+ok(len(m) == 1 and abs(float(m[0][1][1]) - 1.0999) < 1e-9, f'SELL BE: SL -> entry-1p ({m[0][1] if m else None})')
+# تریلینگ دستی فعال = تریلینگ خودکار دخالت نمی‌کند
+B.MGST.clear(); B.AUTO_CFG["manage"].update(be_on=False, tr_on=True, tr_after_be=False); B.TRAILS.append(dict(pf='mt4', ticket=305, dist=0.002, step=0.0001))
+setpos([[305, 'EURUSD', 0, 0.1, 1.1000, 1.0950, 1.1100, 3.0, 0, nowt, 1.1080]], 1.1080); cmds_seen.clear(); B.manage_step()
+ok(len(mods()) == 0, 'manual trailing rule has priority over auto trailing'); B.TRAILS.clear()
+# ذخیره‌ی /api/auto بدون گروه manage، تنظیمات manage را پاک نمی‌کند
+B.AUTO_CFG["manage"]["enabled"] = True
+r = c.post('/api/auto', json={k: v for k, v in B.AUTO_CFG.items() if k != 'manage'}, headers=H); ok(r.status_code == 200 and B.AUTO_CFG["manage"]["enabled"] is True, 'saving /api/auto without "manage" keeps it')
+r = c.post('/api/auto', json=dict(B.AUTO_CFG, manage=dict(B.AUTO_CFG["manage"], be_mode='xx')), headers=H); ok(r.status_code == 400, 'invalid manage mode rejected')
 print('ALL BRIDGE TESTS PASSED'); stop = True; shutil.rmtree(tmp, ignore_errors=True)

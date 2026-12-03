@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="54">
+<meta name="app-version" content="55">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#111418">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1260,7 +1260,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v54'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v55'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -4929,6 +4929,23 @@ function snapPr(t,pr){
         <label class="m57rw"><input type="checkbox" id="r_man" ${R.apply_manual?'checked':''}><span>اعمال روی معامله‌های دستی هم</span></label>
         <div class="row" style="margin-top:6px"><button id="r_save" style="flex:1;min-height:44px">ذخیره‌ی قوانین</button><span id="r_st" class="mut" style="font-size:12px"></span></div>`;
       h+='</div>';
+      const G=CFG57&&CFG57.manage;
+      if(G){
+        const MO=(id,v,all)=>`<select id="${id}">${(all?[['pips','پیپ سود'],['rr','ضریب ریسک (R)'],['pct','٪ مسیر تا TP']]:[['pips','پیپ سود'],['rr','ضریب ریسک (R)']]).map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
+        h+=`<div class="m57box"><div class="m57h"><b>🤖 ریسک‌فری و تریلینگ خودکار</b><span class="mut">روی سرور پل اجرا می‌شود؛ اپ بسته هم باشد کار می‌کند</span></div>
+        <label class="m57rw"><input type="checkbox" id="g_on" ${G.enabled?'checked':''}><span><b>فعال برای همه‌ی معامله‌های باز</b></span></label>
+        <div class="m57sub"><label class="m57rw"><input type="checkbox" id="g_be" ${G.be_on?'checked':''}><span><b>ریسک‌فری خودکار</b></span></label>
+          <div class="m57rw"><span class="mut">وقتی سود رسید به</span>${MO('g_bem',G.be_mode,true)}<input id="g_bev" type="number" step="any" value="${G.be_val}"></div>
+          <div class="m57rw"><span class="mut">آن‌گاه SL برود به ورود + (پیپ)</span><input id="g_bel" type="number" step="any" value="${G.be_lock}"></div></div>
+        <div class="m57sub"><label class="m57rw"><input type="checkbox" id="g_tr" ${G.tr_on?'checked':''}><span><b>تریلینگ خودکار</b></span></label>
+          <label class="m57rw"><input type="checkbox" id="g_tab" ${G.tr_after_be?'checked':''}><span class="mut">فقط بعد از ریسک‌فری شروع شود</span></label>
+          <div class="m57rw"><span class="mut">شروع وقتی سود رسید به</span>${MO('g_trm',G.tr_mode,false)}<input id="g_trs" type="number" step="any" value="${G.tr_start}"></div>
+          <div class="m57rw"><span class="mut">فاصله‌ی SL از قیمت (پیپ)</span><input id="g_trd" type="number" step="any" value="${G.tr_dist}"></div>
+          <div class="m57rw"><span class="mut">حداقل جابه‌جایی SL (پیپ)</span><input id="g_trp" type="number" step="any" value="${G.tr_step}"></div></div>
+        <div class="m57rw"><span class="mut">فقط این نمادها (خالی = همه)</span><input id="g_sy" dir="ltr" style="width:130px" value="${esc(G.symbols)}" placeholder="EURUSD,XAUUSD"></div>
+        <label class="m57rw"><input type="checkbox" id="g_nt" ${G.notify?'checked':''}><span class="mut">اعلان تلگرام هنگام ریسک‌فری</span></label>
+        <div class="row" style="margin-top:6px"><button id="g_save" style="flex:1;min-height:44px">ذخیره‌ی مدیریت خودکار</button><span id="g_st" class="mut" style="font-size:12px"></span></div></div>`;
+      }
     }
     h+='</div></div>';root.innerHTML=h;wire();calc();
   }
@@ -4953,6 +4970,12 @@ function snapPr(t,pr){
       [['rkauto','c_auto'],['rkeq','c_eq'],['rkpre','c_pre']].forEach(([o,n])=>{$(o).checked=$(n).checked;$(o).dispatchEvent(new Event('change'))});
       calcRisk();applyRK();saveRK(true);$('c_st').textContent='✓ ذخیره و اعمال شد';
     };
+    if($('g_save'))$('g_save').onclick=async()=>{
+      const G=CFG57.manage;G.enabled=$('g_on').checked;G.be_on=$('g_be').checked;G.be_mode=$('g_bem').value;G.be_val=+$('g_bev').value;G.be_lock=+$('g_bel').value;
+      G.tr_on=$('g_tr').checked;G.tr_after_be=$('g_tab').checked;G.tr_mode=$('g_trm').value;G.tr_start=+$('g_trs').value;G.tr_dist=+$('g_trd').value;G.tr_step=+$('g_trp').value;G.symbols=$('g_sy').value;G.notify=$('g_nt').checked;
+      $('g_st').textContent='در حال ذخیره...';
+      try{await mtPost('/api/auto',CFG57,15000);$('g_st').textContent='✓ ذخیره شد'+(G.enabled?' · فعال':' · خاموش')}catch(e){$('g_st').textContent='✗ '+e.message}
+    };
     if($('r_save'))$('r_save').onclick=async()=>{
       const R=CFG57.rules;R.enabled=$('r_on').checked;R.max_open_on=$('r_mo').checked;R.max_open=+$('r_mov').value;R.daily_loss_on=$('r_dl').checked;R.daily_loss_pct=+$('r_dlv').value;R.max_risk_on=$('r_mr').checked;R.max_risk_pct=+$('r_mrv').value;R.apply_manual=$('r_man').checked;
       $('r_st').textContent='در حال ذخیره...';
@@ -4974,7 +4997,7 @@ function snapPr(t,pr){
   .m57out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.m57out>div{display:flex;flex-direction:column;border:1px solid var(--bd);border-radius:10px;padding:6px 10px}.m57out small{font-size:11px;color:var(--mut)}.m57out b{font-size:16px}
   .m57w{grid-column:1/3;color:#b45309;font-size:12px}
   .m57tg{display:flex;flex-direction:column;gap:6px;font-size:12.5px}.m57tg label{display:flex;align-items:center;gap:6px}
-  .m57rw{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}.m57rw span{flex:1}.m57rw input[type=number]{width:80px;height:36px}`;
+  .m57sub{border-top:1px dashed var(--bd);margin-top:6px;padding-top:4px}.m57rw select{height:36px;max-width:140px}.m57rw{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}.m57rw span{flex:1}.m57rw input[type=number]{width:80px;height:36px}`;
   document.head.appendChild(css);
 })();
 
@@ -5044,6 +5067,45 @@ function snapPr(t,pr){
   .m58bs{gap:8px;margin-top:2px}.m58bs button{flex:1;min-height:46px;font-weight:800;border-radius:12px;color:#fff;border:0}
   #rbuy{background:#2563eb}#rsell{background:#dc2626}#rclose{background:var(--surf);color:var(--fg);border:1px solid var(--bd)}.m58bs button:disabled{opacity:.4}`;
   document.head.appendChild(css);
+})();
+
+
+// ===================== [ماژول ۲۱: وضعیت و کلید «مدیریت خودکار» برای هر معامله (v54)] =====================
+(function(){
+  let CACHE={t:0,j:null};
+  async function state(force){
+    if(!force&&CACHE.j&&Date.now()-CACHE.t<12000)return CACHE.j;
+    try{CACHE={t:Date.now(),j:await mtTO('/api/manage/state',8000)}}catch(e){CACHE={t:Date.now(),j:null}}
+    return CACHE.j;
+  }
+  const trig=(m,v)=>m==='rr'?v+'R':m==='pct'?v+'٪ مسیر تا TP':'+'+v+' پیپ';
+  async function fill(){
+    const old=$('t52auto');if(old)old.remove();
+    const p=lpos()?LPOS:null,q=$('t52q');if(!p||!q)return;
+    const el=document.createElement('div');el.id='t52auto';el.className='m54blk';el.innerHTML='<div class="m54h"><b>🤖 مدیریت خودکار</b><span class="mut" data-aminfo>…</span></div><div class="m54q"><button data-am="skip" hidden></button><button data-am="open">تنظیمات خودکار</button></div>';
+    q.parentNode.insertBefore(el,q);
+    const j=await state(false);if(!$('t52auto'))return;
+    const info=el.querySelector('[data-aminfo]'),sk=el.querySelector('[data-am=skip]');
+    if(!j){info.textContent='پل پاسخ نداد (فایل mt5_bridge.py را به‌روز کنید)';return}
+    const G=j.cfg,st=(j.tickets||{})[p.ticket]||{},skip=!!st.skip;
+    if(!G.enabled){info.textContent='خاموش';return}
+    const parts=[];
+    if(skip)parts.push('برای این معامله غیرفعال');
+    else{
+      if(G.be_on)parts.push(st.be?'ریسک‌فری انجام شد ✓':'ریسک‌فری در '+trig(G.be_mode,G.be_val));
+      if(G.tr_on)parts.push('تریلینگ '+G.tr_dist+'p'+(G.tr_after_be&&!st.be&&G.be_on?' پس از ریسک‌فری':' از '+trig(G.tr_mode,G.tr_start)));
+    }
+    info.textContent=parts.join(' · ')||'—';
+    sk.hidden=false;sk.textContent=skip?'فعال‌کردن برای این معامله':'غیرفعال برای این معامله';
+  }
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest&&e.target.closest('#t52auto [data-am]');if(!b)return;
+    if(b.dataset.am==='open'){window.openRisk();return}
+    const p=lpos()?LPOS:null;if(!p)return;const j=await state(false),skip=!!((j&&j.tickets||{})[p.ticket]||{}).skip;
+    try{await mtPost('/api/manage/skip',{ticket:p.ticket,skip:!skip},8000);flash(skip?'مدیریت خودکار برای این معامله فعال شد':'مدیریت خودکار برای این معامله غیرفعال شد');CACHE.t=0;fill()}catch(er){flash(er.message)}
+  });
+  const _bt=buildTrade;buildTrade=function(){_bt.apply(this,arguments);fill()};
+  uiEvery(()=>{if($('t52auto')&&lpos())state(true).then(()=>{})},15000);
 })();
 
 </script>
