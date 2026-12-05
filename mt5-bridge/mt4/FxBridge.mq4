@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
 #property copyright "forex-chart"
-#property version   "1.10"
+#property version   "1.20"
 #property strict
 
 input string BridgeUrl   = "http://127.0.0.1";     // Bridge URL (must be allowed in Tools>Options>Expert Advisors)
@@ -294,6 +294,8 @@ void Exec(string id, string cmd, string &p[], int k)
       CmdSymbols(id, (int)StringToInteger(p[3]));
    else if(cmd == "syminfo" && k >= 4)
       CmdSymInfo(id, p[3]);
+   else if(cmd == "symspec" && k >= 4)
+      CmdSymSpec(id, p[3]);
    else if(cmd == "history" && k >= 5)
       CmdHistory(id, (datetime)StringToInteger(p[3]), (datetime)StringToInteger(p[4]));
    else if(cmd == "margin" && k >= 4)
@@ -530,7 +532,24 @@ void CmdSymInfo(string id, string sym)
    string s = DoubleToString(MarketInfo(sym, MODE_DIGITS), 0) + "," + DoubleToString(MarketInfo(sym, MODE_TICKVALUE), 8) + "," +
               DoubleToString(MarketInfo(sym, MODE_TICKSIZE), 10) + "," + DoubleToString(MarketInfo(sym, MODE_SPREAD), 0) + "," +
               DoubleToString(MarketInfo(sym, MODE_MINLOT), 4) + "," + DoubleToString(MarketInfo(sym, MODE_LOTSTEP), 4) + "," +
-              DoubleToString(MarketInfo(sym, MODE_MAXLOT), 2);
+              DoubleToString(MarketInfo(sym, MODE_MAXLOT), 2) + "," + DoubleToString(MarketInfo(sym, MODE_STOPLEVEL), 0);
+   ReplyOk(id, s);
+  }
+//+------------------------------------------------------------------+
+//| مشخصات کامل نماد برای «لیست قیمت‌ها»: حجم قرارداد، سواپ، مارجین، Stops Level |
+//+------------------------------------------------------------------+
+void CmdSymSpec(string id, string sym)
+  {
+   if(!SymbolSelect(sym, true))
+     {
+      ReplyErr(id, 4106, sym);
+      return;
+     }
+   string s = DoubleToString(MarketInfo(sym, MODE_LOTSIZE), 2) + "," + DoubleToString(MarketInfo(sym, MODE_SWAPLONG), 4) + "," +
+              DoubleToString(MarketInfo(sym, MODE_SWAPSHORT), 4) + "," + DoubleToString(MarketInfo(sym, MODE_SWAPTYPE), 0) + "," +
+              DoubleToString(MarketInfo(sym, MODE_MARGINREQUIRED), 2) + "," + DoubleToString(MarketInfo(sym, MODE_STOPLEVEL), 0) + "," +
+              DoubleToString(MarketInfo(sym, MODE_FREEZELEVEL), 0) + "," + DoubleToString(MarketInfo(sym, MODE_POINT), 10) + "," +
+              DoubleToString(MarketInfo(sym, MODE_TRADEALLOWED), 0);
    ReplyOk(id, s);
   }
 //+------------------------------------------------------------------+

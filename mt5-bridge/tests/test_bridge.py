@@ -27,13 +27,18 @@ def ea():
             p = ln.split('|')
             if p[0] == 'C':
                 cid, cmd = p[1], p[2]; cmds_seen.append((cmd, p[3:]))
-                if cmd == 'syminfo': body = 'OK\n5,1.0,0.00001,20,0.01,0.01,100'
+                if cmd == 'syminfo': body = 'OK\n5,1.0,0.00001,20,0.01,0.01,100,20'
+                elif cmd == 'symspec': body = 'OK\n100000,-6.5,2.1,0,1090.0,20,0,0.00001,1'
                 elif cmd == 'order': body = 'OK\n4242'
                 elif cmd == 'close': body = 'ERR|132|market closed' if p[3] == '999' else 'OK\n1'
                 elif cmd == 'history': body = 'OK\n'
                 elif cmd == 'rates':
                     t0 = 1700000400
-                    body = 'OK\n5\n' + '\n'.join(f'{t0+60*i},1.1,1.2,1.0,1.1' + (f',{10*(i+1)}' if RATES6[0] else '') for i in range(4))
+                    nn = min(300, max(4, int(float(p[5])))) if len(p) > 5 and p[5] else 4
+                    if nn <= 4 or int(float(p[4])) < 60:
+                        body = 'OK\n5\n' + '\n'.join(f'{t0+60*i},1.1,1.2,1.0,1.1' + (f',{10*(i+1)}' if RATES6[0] else '') for i in range(4))
+                    else:  # تاریخچه‌ی ساختگی با دامنه‌ی ثابت ۱۰ پیپ (برای ATR)
+                        body = 'OK\n5\n' + '\n'.join(f'{t0+3600*i},1.1000,1.1005,1.0995,1.1000' for i in range(nn))
                 else: body = 'OK\n'
                 c.post(f'/ea/result?id={cid}&last=1', data=body, headers=H)
         time.sleep(0.05)
@@ -145,4 +150,89 @@ ok(len(mods()) == 0, 'manual trailing rule has priority over auto trailing'); B.
 B.AUTO_CFG["manage"]["enabled"] = True
 r = c.post('/api/auto', json={k: v for k, v in B.AUTO_CFG.items() if k != 'manage'}, headers=H); ok(r.status_code == 200 and B.AUTO_CFG["manage"]["enabled"] is True, 'saving /api/auto without "manage" keeps it')
 r = c.post('/api/auto', json=dict(B.AUTO_CFG, manage=dict(B.AUTO_CFG["manage"], be_mode='xx')), headers=H); ok(r.status_code == 400, 'invalid manage mode rejected')
+
+# 10) مشخصات نماد
+r = c.get('/api/symspec?symbols=EURUSD', headers=H).get_json()[0]
+ok(r.get('contract') == 100000 and abs(r['pip_value'] - 10) < 1e-6 and abs(r['spread_pips'] - 2.0) < 1e-9 and r['stops_level'] == 20, f"symspec basics pip_value={r.get('pip_value')} spread_pips={r.get('spread_pips')}")
+ok(abs(r['swap_long_money'] + 6.5) < 1e-9 and r['swap_unit'] == 'points' and r['category'] == 'فارکس' and r['margin_1lot'] == 1090.0, 'symspec swap in money, category, margin')
+r2 = c.get('/api/symspec?symbols=EURUSD,NOPE', headers=H).get_json(); ok(len(r2) == 2, 'symspec batch')
+
+# 11) هوش مصنوعی: سرور ساختگی سازگار با OpenAI
+import http.server, socketserver
+SEEN = {'ua': None}
+class H_(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        SEEN['ua'] = self.headers.get('User-Agent')
+        if self.path.endswith('/models'): self._send(200, {'data': [{'id': 'luna-1'}, {'id': 'luna-2'}]})
+        else: self._send(404, {})
+    def do_POST(self):
+        SEEN['ua'] = self.headers.get('User-Agent'); n = int(self.headers.get('Content-Length', 0)); body = json.loads(self.rfile.read(n))
+        if self.headers.get('Authorization') != 'Bearer KEY': return self._send(401, {'error': 'bad key'})
+        if body.get('model') != 'luna-1': return self._send(404, {'error': {'message': 'model not found'}})
+        time.sleep(0.2); self._send(200, {'choices': [{'message': {'content': 'OK from luna'}}]})
+srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), H_); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
+PORT = srv.server_address[1]
+def aicfg(model, key='KEY', base=None): return c.post('/api/aiconfig', json=dict(provider='openai', base_url=base or f'http://127.0.0.1:{PORT}/v1/', model=model, key=key), headers=H)
+aicfg('luna-1'); r = c.post('/api/aitest', json={}, headers=H).get_json()
+ok(r.get('text') == 'OK from luna', f'AI test works with trailing-slash base URL {r}')
+ok(SEEN['ua'] and 'Mozilla' in SEEN['ua'] and 'urllib' not in SEEN['ua'], f"browser-like User-Agent sent ({SEEN['ua'][:20]})")
+jid = c.post('/api/aitest', json=dict(**{'async': True}), headers=H).get_json()['job']
+ok(c.get('/api/aijob/' + jid, headers=H).get_json()['status'] == 'pending', 'async job starts as pending (request returns immediately)')
+time.sleep(0.6); jr = c.get('/api/aijob/' + jid, headers=H).get_json(); ok(jr['status'] == 'done' and jr['text'] == 'OK from luna', 'async job completes')
+aicfg('GPT-6 Luna'); r = c.post('/api/aitest', json={}, headers=H); ok(r.status_code == 502 and 'luna-1, luna-2' in r.get_json()['error'], f"wrong model name -> error lists available models: {r.get_json()['error'][-60:]}")
+aicfg('luna-1', key='WRONG'); r = c.post('/api/aitest', json={}, headers=H); ok(r.status_code == 502 and 'کلید API اشتباه' in r.get_json()['error'], 'wrong key explained')
+aicfg('luna-1', base='http://127.0.0.1:9/v1')
+t0 = time.time(); r = c.post('/api/aitest', json={}, headers=H); ok(r.status_code == 502 and 'عیب‌یابی' in r.get_json()['error'] and time.time() - t0 < 20, f"unreachable host fails fast with diagnosis ({time.time()-t0:.1f}s): {r.get_json()['error'][:90]}")
+st = c.get('/api/aidiag', headers=H).get_json()['steps']; ok(st[0]['step'] == 'DNS' and any(x['step'] == 'TCP' and not x['ok'] for x in st), 'diagnostic steps (DNS ok, TCP fails)')
+aicfg('luna-1'); jid = c.post('/api/analyze', json=dict(symbols=['EURUSD'], scope='daily', **{'async': True}), headers=H).get_json()['job']
+for _ in range(40):
+    jr = c.get('/api/aijob/' + jid, headers=H).get_json()
+    if jr['status'] != 'pending': break
+    time.sleep(0.25)
+ok(jr['status'] == 'done' and jr['text'] == 'OK from luna', f'async analysis end-to-end {jr}')
+
+# 12) هشدار EMA: انتخاب خودکار پلتفرم، پیدا کردن نماد و وضعیت تمیز
+class FakeBE:
+    name = 'MT5'
+    def __init__(self): self.t = 1700000000
+    def account(self): return dict(login=1, equity=1000.0)
+    def symbols(self, allv): return ['EURUSD', 'GBPUSD.m']
+    def symbol_info(self, sym): return dict(digits=5, spread=10, tick_value=1.0, tick_size=0.00001) if sym in ('EURUSD', 'GBPUSD.m') else None
+    def candles(self, sym, tf, n):
+        n = max(n, 3); base = self.t
+        return 5, [[base + 14400 * i, 1.1000, 1.1005, 1.0995, 1.1000] for i in range(n)]
+B.BACKENDS['mt5'] = FakeBE(); B.SYM_MAP.clear()
+alerts = []; B.tg_send = lambda *a, **k: alerts.append(a[0]) or True
+B.EMA_CFG.update(B._ema_merge(dict(enabled=True, platform='mt4', fallback=True, symbols='EURUSD_o,GBPUSD_o', fast=5, slow=10, buffer_on=False, tfs=dict(h1=dict(f=False, s=False), h4=dict(f=True, s=False), d1=dict(f=False, s=False), w1=dict(f=False, s=False)))))
+B.EMA_STATE['init'] = False; B.EMA_STATE['sent'].clear(); B.EMA_SEEN.clear()
+B.BACKENDS['mt4'].online = lambda: False      # MT4 وصل نیست
+B.ema_scan_once()
+ok(B.EMA_STATUS['state'] == 'fallback' and B.EMA_STATUS['platform'] == 'MT5' and B.EMA_STATUS['scanned'] == 2, f"MT4 offline -> falls back to MT5 {B.EMA_STATUS}")
+ok(B.EMA_ERR == {} and B.SYM_MAP[('MT5', 'GBPUSD_o')][1] == 'GBPUSD.m' and B.SYM_MAP[('MT5', 'EURUSD_o')][1] == 'EURUSD', f'symbol names mapped across platforms {B.EMA_ERR}')
+B.BACKENDS['mt5'].t += 14400; B.EMA_SEEN.clear(); B.ema_scan_once()
+ok(len(alerts) == 2 and 'EURUSD_o' in alerts[0], f'alerts sent after baseline (key keeps your symbol name): {len(alerts)}')
+B.EMA_SEEN.clear(); B.ema_scan_once(); ok(len(alerts) == 2, 'same candle never alerts twice')
+B.BACKENDS['mt5'].account = lambda: None; B.EMA_ERR['X'] = 'stale'; B.ema_scan_once()
+ok(B.EMA_STATUS['state'] == 'offline' and B.EMA_ERR == {} and 'وصل نیست' in B.EMA_STATUS['msg'], 'all platforms offline -> ONE clear status, no per-symbol error spam')
+del B.BACKENDS['mt5']; B.BACKENDS['mt4'].online = type(B.BACKENDS['mt4']).online.__get__(B.BACKENDS['mt4']); B.EMA_CFG['enabled'] = False
+
+# 13) SL/TP خودکار: ATR، حداقل فاصله‌ی بروکر، حافظه‌ی دائمی
+B.tg_send = lambda *a, **k: True
+B.AUTO_CFG['sltp'].update(enabled=True, sl_on=True, tp_on=True, sl_mode='atr', sl_val=2.0, tp_mode='rr', tp_val=2.0, atr_tf='h1', atr_n=14, symbols='')
+B.AUTOSLTP_TRIES.clear(); B.AUTOSLTP_DONE.clear(); B.AUTOSLTP_NEXT.clear()
+nowt = int(time.time()); state['ticks'] = [["EURUSD", 1.1000, 1.1002, nowt, 0.1]]
+state['pos'] = [[401, 'EURUSD', 0, 0.1, 1.1000, 0, 0, 0.0, 0, nowt, 1.1000]]; time.sleep(0.4); cmds_seen.clear(); B.autosltp_step(); m = mods()
+ok(len(m) == 1 and abs(float(m[0][1][1]) - 1.0980) < 1e-6 and abs(float(m[0][1][2]) - 1.1040) < 1e-6, f'ATR mode: SL=2xATR(10p)=20p, TP=RR2 ({m[0][1] if m else None})')
+ok('mt4:401' in B.AUTOSLTP_DONE and '"mt4:401"' in open(os.path.join(B.BASE, 'sltp_done.json')).read(), 'done-list persisted to disk')
+B.AUTOSLTP_TRIES.clear()   # شبیه ری‌استارت: حافظه‌ی دائمی هنوز هست
+state['pos'] = [[401, 'EURUSD', 0, 0.1, 1.1000, 0, 0, 0.0, 0, nowt, 1.1000]]; time.sleep(0.3); cmds_seen.clear(); B.autosltp_step()
+ok(len(mods()) == 0, 'SL removed by user is NOT re-added again (persistent memory)')
+B.AUTOSLTP_DONE.clear(); B.AUTO_CFG['sltp'].update(sl_mode='pips', sl_val=2.0, tp_mode='pips', tp_val=3.0)
+state['pos'] = [[402, 'EURUSD', 0, 0.1, 1.1000, 0, 0, 0.0, 0, nowt, 1.1000]]; time.sleep(0.3); cmds_seen.clear(); B.autosltp_step(); m = mods()
+ok(len(m) == 1 and abs(1.1000 - float(m[0][1][1]) - 0.00044) < 1e-6, f'distance below broker Stops Level+spread is clamped to 4.4p ({1.1000-float(m[0][1][1]) if m else None})')
+r = c.post('/api/auto', json=dict(B.AUTO_CFG, sltp=dict(B.AUTO_CFG['sltp'], sl_mode='atr', atr_tf='m5')), headers=H); ok(r.status_code == 400, 'invalid ATR timeframe rejected')
+B.AUTO_CFG['sltp']['enabled'] = False
 print('ALL BRIDGE TESTS PASSED'); stop = True; shutil.rmtree(tmp, ignore_errors=True)

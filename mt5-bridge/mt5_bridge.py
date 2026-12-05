@@ -4,7 +4,7 @@
 - پیش‌فرض: فقط حساب دمو. حساب واقعی فقط با ALLOW_REAL=1.
 - پلتفرم با متغیر MT_PLATFORM انتخاب می‌شود: mt5 (پیش‌فرض) یا mt4 (با اکسپرت FxBridge.mq4).
 """
-import os, time, hmac, hashlib, html, logging, threading, json as _json, urllib.request, urllib.error
+import os, re, time, hmac, hashlib, html, logging, threading, uuid, json as _json, urllib.request, urllib.error
 from logging.handlers import RotatingFileHandler
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
@@ -782,8 +782,19 @@ def analyze():
 {_json.dumps(data, ensure_ascii=False)}"""
         return call_llm(prompt)
 
+    key = "ai|" + BE.name + "|" + "|".join(sorted(symbols)) + "|" + scope
+    if d.get("async"):
+        cur = _cur()
+
+        def work():
+            _tl.be = cur
+            try:
+                return cached(key, 1200, build)
+            finally:
+                _tl.be = None
+        return jsonify(job=_ai_job(work))
     try:
-        text = cached("ai|" + BE.name + "|" + "|".join(sorted(symbols)) + "|" + scope, 1200, build)
+        text = cached(key, 1200, build)
         return jsonify(text=text)
     except Exception as ex:
         return jsonify(error=str(ex)), 502
@@ -960,35 +971,193 @@ def ai_conf():
     return dict(provider=prov, key=key, base_url=base, model=model)
 
 
+AI_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+
+def _ai_endpoint(c):
+    if c["provider"] == "anthropic":
+        return "https://api.anthropic.com/v1/messages", "https://api.anthropic.com/v1/models"
+    base = c["base_url"].strip().rstrip("/")
+    if base.endswith("/chat/completions"):
+        base = base[: -len("/chat/completions")]
+    return base + "/chat/completions", base + "/models"
+
+
+def _ai_headers(c):
+    h = {"User-Agent": AI_UA, "Accept": "application/json", "Content-Type": "application/json"}  # بسیاری از سرویس‌ها User-Agent پیش‌فرض پایتون را مسدود می‌کنند
+    if c["provider"] == "anthropic":
+        h.update({"x-api-key": c["key"], "anthropic-version": "2023-06-01"})
+    else:
+        h["Authorization"] = "Bearer " + c["key"]
+    return h
+
+
+def _http_raw(method, url, headers, body=None, ctimeout=12, rtimeout=170, _hops=0):
+    """اتصال با timeout جدا برای برقراری ارتباط (کوتاه) و دریافت پاسخ (بلند)؛ ریدایرکت را دنبال می‌کند."""
+    import http.client
+    from urllib.parse import urlparse, urljoin
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise RuntimeError("آدرس سرویس نامعتبر است: " + url)
+    kw = {}
+    if u.scheme == "https":
+        ctx = _ssl_ctx()
+        if ctx is not None:
+            kw["context"] = ctx
+        conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=ctimeout, **kw)
+    else:
+        conn = http.client.HTTPConnection(u.hostname, u.port, timeout=ctimeout)
+    try:
+        conn.connect()
+        conn.sock.settimeout(rtimeout)
+        conn.request(method, (u.path or "/") + (("?" + u.query) if u.query else ""), body=body, headers=headers)
+        r = conn.getresponse()
+        data = r.read()
+        if r.status in (301, 302, 307, 308) and r.getheader("Location") and _hops < 3:
+            return _http_raw(method, urljoin(url, r.getheader("Location")), headers, body, ctimeout, rtimeout, _hops + 1)
+        return r.status, data
+    finally:
+        conn.close()
+
+
+def ai_diag(c=None):
+    """مرحله‌به‌مرحله: DNS ← اتصال TCP ← TLS/HTTP؛ می‌گوید VPS دقیقاً کجا به سرویس نمی‌رسد."""
+    import socket
+    from urllib.parse import urlparse
+    c = c or ai_conf()
+    steps = []
+    if c["provider"] != "anthropic" and not c["base_url"]:
+        return [dict(step="تنظیمات", ok=False, ms=0, detail="آدرس سرویس (Base URL) وارد نشده")]
+    url, murl = _ai_endpoint(c)
+    u = urlparse(url)
+    port = u.port or (443 if u.scheme == "https" else 80)
+    t = time.time()
+    try:
+        ips = sorted({a[4][0] for a in socket.getaddrinfo(u.hostname, port)})
+        steps.append(dict(step="DNS", ok=True, ms=int((time.time() - t) * 1000), detail=", ".join(ips[:3])))
+    except Exception as e:
+        return [dict(step="DNS", ok=False, ms=int((time.time() - t) * 1000), detail=f"آدرس {u.hostname} پیدا نشد ({e})")]
+    t = time.time()
+    try:
+        sk = socket.create_connection((u.hostname, port), timeout=8)
+        sk.close()
+        steps.append(dict(step="TCP", ok=True, ms=int((time.time() - t) * 1000), detail=f"پورت {port} باز است"))
+    except Exception as e:
+        steps.append(dict(step="TCP", ok=False, ms=int((time.time() - t) * 1000),
+                          detail=f"VPS به {u.hostname}:{port} نمی‌رسد ({e}). سرویس ممکن است فقط از IP ایران پاسخ بدهد یا IP سرور شما را مسدود کرده باشد"))
+        return steps
+    t = time.time()
+    try:
+        st, data = _http_raw("GET", murl, _ai_headers(c), None, 8, 12)
+        hint = {200: "اتصال و کلید درست است", 401: "کلید API اشتباه یا منقضی است", 403: "دسترسی مسدود شد (IP سرور/کلید مجاز نیست یا فایروال سرویس)", 404: "آدرس /models وجود ندارد (طبیعی است؛ سرویس برخی مسیرها را ندارد)"}.get(st, "")
+        steps.append(dict(step="HTTP", ok=st < 500 and st not in (401, 403), ms=int((time.time() - t) * 1000), detail=f"HTTP {st} {hint}".strip()))
+    except Exception as e:
+        steps.append(dict(step="TLS/HTTP", ok=False, ms=int((time.time() - t) * 1000), detail=f"گواهی/پاسخ نامعتبر ({e})"))
+    return steps
+
+
+def _diag_text(steps):
+    bad = next((x for x in steps if not x["ok"]), None)
+    return ("عیب‌یابی: " + bad["step"] + " ← " + bad["detail"]) if bad else "عیب‌یابی: مسیر شبکه سالم است"
+
+
+def _ai_models_hint(c):
+    try:
+        st, data = _http_raw("GET", _ai_endpoint(c)[1], _ai_headers(c), None, 8, 10)
+        if st == 200:
+            j = _json.loads(data)
+            ids = [m.get("id") for m in (j.get("data") if isinstance(j, dict) else j) or [] if isinstance(m, dict) and m.get("id")]
+            if ids:
+                return " · مدل‌های موجود: " + ", ".join(ids[:20])
+    except Exception:
+        pass
+    return ""
+
+
+def _ai_text(c, j):
+    if c["provider"] == "anthropic":
+        return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
+    ch = (j.get("choices") or [{}])[0]
+    m = ch.get("message") or {}
+    t = m.get("content")
+    if isinstance(t, list):
+        t = "".join(x.get("text", "") for x in t if isinstance(x, dict))
+    t = t or ch.get("text") or j.get("output_text") or j.get("response")
+    if not t:
+        raise RuntimeError("پاسخ سرویس قالب OpenAI نداشت: " + _json.dumps(j, ensure_ascii=False)[:200])
+    return t
+
+
 def call_llm(prompt):
     c = ai_conf()
     if not c["key"]:
         raise RuntimeError("سرویس هوش مصنوعی تنظیم نشده است (در اپ: تحلیل هوشمند ← تنظیم سرویس)")
+    if c["provider"] != "anthropic" and (not c["base_url"] or not c["model"]):
+        raise RuntimeError("آدرس سرویس (Base URL) و نام مدل را وارد کنید")
+    url, _ = _ai_endpoint(c)
     if c["provider"] == "anthropic":
-        url = "https://api.anthropic.com/v1/messages"
-        headers = {"x-api-key": c["key"], "anthropic-version": "2023-06-01", "content-type": "application/json"}
         body = {"model": c["model"], "max_tokens": 4500, "messages": [{"role": "user", "content": prompt}]}
     else:
-        if not c["base_url"] or not c["model"]:
-            raise RuntimeError("آدرس سرویس (Base URL) و نام مدل را وارد کنید")
-        base = c["base_url"].rstrip("/")
-        url = base if base.endswith("/chat/completions") else base + "/chat/completions"
-        headers = {"Authorization": "Bearer " + c["key"], "content-type": "application/json"}
         body = {"model": c["model"], "messages": [{"role": "user", "content": prompt}]}
-    req = urllib.request.Request(url, data=_json.dumps(body).encode(), headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=170) as r:
-            j = _json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"خطای سرویس هوش مصنوعی {e.code}: {e.read().decode('utf-8', 'ignore')[:300]}")
+        st, data = _http_raw("POST", url, _ai_headers(c), _json.dumps(body).encode(), 12, 175)
     except Exception as e:
-        raise RuntimeError(f"اتصال به سرویس هوش مصنوعی ناموفق بود: {e}")
-    if c["provider"] == "anthropic":
-        return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
+        raise RuntimeError(f"اتصال به سرویس هوش مصنوعی ناموفق بود ({type(e).__name__}: {e}). " + _diag_text(ai_diag(c)))
+    if st >= 400:
+        msg = data.decode("utf-8", "ignore")[:300]
+        hint = {401: " · کلید API اشتباه است", 403: " · دسترسی مسدود است (IP سرور یا کلید مجاز نیست)", 429: " · محدودیت تعداد درخواست/اعتبار"}.get(st, "")
+        if st in (400, 404) and "model" in msg.lower():
+            hint += _ai_models_hint(c)
+        raise RuntimeError(f"خطای سرویس هوش مصنوعی {st}: {msg}{hint}")
     try:
-        return j["choices"][0]["message"]["content"]
+        return _ai_text(c, _json.loads(data))
+    except RuntimeError:
+        raise
     except Exception:
-        raise RuntimeError("پاسخ سرویس قالب OpenAI نداشت: " + _json.dumps(j, ensure_ascii=False)[:200])
+        raise RuntimeError("پاسخ سرویس JSON معتبر نبود: " + data.decode("utf-8", "ignore")[:200])
+
+
+# کارهای پس‌زمینه: تونل Cloudflare درخواست طولانی (بالای ~۱۰۰ ثانیه) را قطع می‌کند و اپ «Failed to fetch» می‌بیند؛ پس تحلیل در پس‌زمینه اجرا و اپ نتیجه را می‌پرسد
+AIJOBS = {}
+ai_lock = threading.Lock()
+
+
+def _ai_job(fn):
+    jid = uuid.uuid4().hex[:12]
+    job = dict(status="pending", t=time.time())
+    with ai_lock:
+        AIJOBS[jid] = job
+        for k in [k for k, v in AIJOBS.items() if time.time() - v["t"] > 1800]:
+            AIJOBS.pop(k, None)
+
+    def run():
+        try:
+            job["text"] = fn()
+            job["status"] = "done"
+        except Exception as ex:
+            job["error"] = str(ex)
+            job["status"] = "error"
+        job["t2"] = time.time()
+    threading.Thread(target=run, daemon=True).start()
+    return jid
+
+
+@app.get("/api/aijob/<jid>")
+def aijob(jid):
+    job = AIJOBS.get(jid)
+    if not job:
+        return jsonify(error="کار پیدا نشد (پل ری‌استارت شده یا زمان آن گذشته)"), 404
+    out = dict(status=job["status"], elapsed=int((job.get("t2") or time.time()) - job["t"]))
+    if job["status"] == "done":
+        out["text"] = job["text"]
+    elif job["status"] == "error":
+        out["error"] = job["error"]
+    return jsonify(out)
+
+
+@app.get("/api/aidiag")
+def aidiag():
+    return jsonify(steps=ai_diag())
 
 
 @app.get("/api/aiconfig")
@@ -1015,6 +1184,9 @@ def aiconfig_set():
 
 @app.post("/api/aitest")
 def aitest():
+    d = request.get_json(silent=True) or {}
+    if d.get("async"):
+        return jsonify(job=_ai_job(lambda: call_llm("فقط یک کلمه بنویس: OK")[:200]))
     try:
         return jsonify(text=call_llm("فقط یک کلمه بنویس: OK")[:200])
     except Exception as ex:
@@ -1583,7 +1755,7 @@ def closes_step():
 
 # ===================== هشدار برخورد قیمت به EMA / SMA (جایگزین اکسپرت EMA_MultiPair_Alert) =====================
 # روی کندل بسته‌شده‌ی آخر هر نماد و تایم‌فریم بررسی می‌شود؛ برای هر کندل فقط یک‌بار هشدار می‌دهد.
-EMA_DEF = dict(enabled=False, platform="", symbols="EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,NZDUSD",
+EMA_DEF = dict(enabled=False, platform="", fallback=True, symbols="EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,NZDUSD",
                fast=200, slow=1000, interval=30, buffer_on=True, buffer_pips=2.0, sma_on=False, sma=200,
                tfs=dict(h1=dict(f=False, s=False), h4=dict(f=True, s=True), d1=dict(f=True, s=True),
                         w1=dict(f=True, s=True)))
@@ -1592,6 +1764,8 @@ EMA_CFG = {}
 EMA_STATE = _load("ema_state.json", {})  # {"init": bool, "sent": {key: barTime}}
 EMA_STATE.setdefault("sent", {})
 EMA_LOG, EMA_ERR, EMA_SEEN = [], {}, {}
+EMA_STATUS = dict(state="idle", platform="", t=0, scanned=0, total=0, msg="")
+SYM_MAP = {}
 EMA_FORCE = [False]
 emalock = threading.Lock()
 
@@ -1630,6 +1804,7 @@ def _ema_valid(d):
     if not 0 <= out["buffer_pips"] <= 1000:
         raise BErr("بافر باید بین ۰ و ۱۰۰۰ پیپ باشد", 400)
     out["enabled"], out["buffer_on"], out["sma_on"] = bool(out["enabled"]), bool(out["buffer_on"]), bool(out["sma_on"])
+    out["fallback"] = bool(out["fallback"])
     if out["platform"] not in BACKENDS:
         out["platform"] = ""
     return out
@@ -1641,8 +1816,8 @@ EMA_CFG.update(_ema_merge(_load("ema.json", {})))
 @app.get("/api/ema")
 def ema_get():
     c = dict(EMA_CFG)
-    c["platform_eff"] = c["platform"] or DEFAULT.name.lower()
-    return jsonify(cfg=c, log=EMA_LOG[-30:][::-1], errors=EMA_ERR, platforms=list(BACKENDS))
+    c["platform_eff"] = EMA_STATUS.get("platform") or c["platform"] or DEFAULT.name.lower()
+    return jsonify(cfg=c, log=EMA_LOG[-30:][::-1], errors=EMA_ERR, platforms=list(BACKENDS), status=EMA_STATUS)
 
 
 @app.post("/api/ema")
@@ -1678,7 +1853,9 @@ def _sma_last(closes, period):
 
 def _ema_alert(b, sym, tfk, name, level, bt, row, baseline, digits):
     key = f"{sym}|{tfk}|{name}"
-    if EMA_STATE["sent"].get(key) == bt:
+    sec = {"h1": 3600, "h4": 14400, "d1": 86400, "w1": 604800}[tfk]
+    old = EMA_STATE["sent"].get(key)
+    if old is not None and old // sec == bt // sec:
         return
     EMA_STATE["sent"][key] = bt
     if baseline:
@@ -1695,7 +1872,38 @@ def _ema_alert(b, sym, tfk, name, level, bt, row, baseline, digits):
         glog(f"معامله خودکار خطا: {e}")
 
 
-def _ema_check(b, sym, tfk, cfg, baseline):
+def _ema_sym(b, sym):
+    """نام نماد را روی این پلتفرم پیدا می‌کند (مثلاً EURUSD_o روی MT4 ↔ EURUSD یا EURUSD.m روی MT5)."""
+    k = (b.name, sym)
+    h = SYM_MAP.get(k)
+    if h and time.time() - h[0] < 600:
+        return h[1]
+    out = None
+    try:
+        if b.symbol_info(sym):
+            out = sym
+    except BErr as e:
+        if e.code in (503, 504):
+            raise
+    if out is None:
+        base = "".join(ch for ch in sym if ch.isalpha()).upper()[:6]
+        try:
+            names = b.symbols(True)
+        except BErr as e:
+            if e.code in (503, 504):
+                raise
+            names = []
+        cand = [n for n in names if n.upper().startswith(base)] if len(base) == 6 else [n for n in names if n.upper() == sym.upper()]
+        if cand:
+            out = sorted(cand, key=len)[0]
+    if out is None:
+        raise BErr(f"نماد {sym} روی {b.name} پیدا نشد", 404)
+    SYM_MAP[k] = (time.time(), out)
+    return out
+
+
+def _ema_check(b, sym, tfk, cfg, baseline, msym=None):
+    msym = msym or sym
     t = cfg["tfs"][tfk]
     want = []
     if t["f"]:
@@ -1706,19 +1914,19 @@ def _ema_check(b, sym, tfk, cfg, baseline):
         want.append(("SMA", cfg["sma"]))
     if not want:
         return
-    d, rows = b.candles(sym, tfk, 3)
+    d, rows = b.candles(msym, tfk, 3)
     if len(rows) < 2:
         return
     bt = rows[-2][0]
     if EMA_SEEN.get((sym, tfk)) == bt:
         return
     need = max(p for _, p in want)
-    d, rows = b.candles(sym, tfk, min(6000, max(need * 3 + 50, need + 20)))
+    d, rows = b.candles(msym, tfk, min(6000, max(need * 3 + 50, need + 20)))
     closed = rows[:-1]  # آخرین کندل در حال تشکیل است
     if len(closed) < 2:
         return
     bt, row = closed[-1][0], closed[-1]
-    info = b.symbol_info(sym) or {}
+    info = b.symbol_info(msym) or {}
     digits = info.get("digits", d)
     pip = 10 ** -digits * (10 if digits in (3, 5) else 1)
     buf = cfg["buffer_pips"] * pip if cfg["buffer_on"] else 0.0
@@ -1735,28 +1943,73 @@ def _ema_check(b, sym, tfk, cfg, baseline):
             EMA_SEEN.pop(ek, None)
 
 
+def _ema_pick(cfg):
+    """پلتفرم‌های آنلاین به ترتیب اولویت: انتخاب کاربر، پیش‌فرض، بقیه (اگر fallback روشن باشد)."""
+    pref = cfg["platform"]
+    order = ([pref] if pref else []) + [DEFAULT.name.lower()] + list(BACKENDS)
+    seen, outs = set(), []
+    for n in order:
+        if n in seen or n not in BACKENDS:
+            continue
+        seen.add(n)
+        if pref and n != pref and not cfg.get("fallback", True):
+            continue
+        try:
+            if BACKENDS[n].account() is not None:
+                outs.append(BACKENDS[n])
+        except Exception:
+            pass
+    return outs
+
+
 def ema_scan_once():
     cfg = dict(EMA_CFG)
-    pf = cfg["platform"] or DEFAULT.name.lower()
-    b = BACKENDS.get(pf)
-    if b is None:
+    syms = [x for x in cfg["symbols"].split(",") if x]
+    bs = _ema_pick(cfg)
+    now = int(time.time())
+    if not bs:
+        EMA_ERR.clear()
+        EMA_STATUS.update(state="offline", platform="", t=now, scanned=0, total=len(syms),
+                          msg="هیچ پلتفرمی (MT4/MT5) وصل نیست؛ به‌محض اتصال، اسکن خودکار ادامه پیدا می‌کند")
         return
+    b = bs[0]
+    state = "ok" if (not cfg["platform"] or cfg["platform"] == b.name.lower()) else "fallback"
     _tl.be = b
     try:
-        if b.account() is None:
-            return
         baseline = not EMA_STATE.get("init")
-        for sym in [x for x in cfg["symbols"].split(",") if x]:
+        errs, scanned, dead = {}, 0, False
+        for sym in syms:
+            if not EMA_CFG["enabled"]:
+                return
+            try:
+                msym = _ema_sym(b, sym)
+            except BErr as e:
+                if e.code in (503, 504):
+                    dead = True
+                    break
+                errs[sym] = e.msg
+                continue
             for tfk in ("h1", "h4", "d1", "w1"):
-                if not EMA_CFG["enabled"]:
-                    return
                 try:
-                    _ema_check(b, sym, tfk, cfg, baseline)
-                    EMA_ERR.pop(sym, None)
+                    _ema_check(b, sym, tfk, cfg, baseline, msym)
                 except BErr as e:
-                    EMA_ERR[sym] = e.msg
+                    if e.code in (503, 504):  # قطع اتصال: خطای تک‌تک نمادها نیست
+                        dead = True
+                        break
+                    errs[sym] = e.msg
                 except Exception as e:
-                    EMA_ERR[sym] = str(e)[:80]
+                    errs[sym] = str(e)[:80]
+            if dead:
+                break
+            scanned += 1
+        EMA_ERR.clear()
+        if dead:
+            EMA_STATUS.update(state="offline", platform=b.name, t=now, scanned=scanned, total=len(syms),
+                              msg=f"ارتباط با {b.name} وسط اسکن قطع شد؛ دوباره تلاش می‌شود")
+            return
+        EMA_ERR.update(errs)
+        EMA_STATUS.update(state=state, platform=b.name, t=now, scanned=scanned, total=len(syms),
+                          msg=(f"{cfg['platform'].upper()} وصل نبود؛ با {b.name} بررسی شد" if state == "fallback" else ""))
         if baseline:
             EMA_STATE["init"] = True
         _save("ema_state.json", EMA_STATE)
@@ -1779,11 +2032,97 @@ def ema_loop():
             log_once("ema_loop", "خطا در حلقه هشدار EMA")
 
 
+
+SPEC_CACHE = {}
+_CCY = set("USD EUR GBP JPY CHF CAD AUD NZD NOK SEK SGD HKD MXN ZAR TRY CNH PLN CZK HUF DKK".split())
+
+
+def _cat_of(sym):
+    u = str(sym).upper()
+    if re.match(r"^(XAU|XAG|XPT|XPD)", u):
+        return "فلزات"
+    m = re.match(r"^([A-Z]{3})([A-Z]{3})", u)
+    if m and m.group(1) in _CCY and m.group(2) in _CCY:
+        return "فارکس"
+    if re.search(r"(BTC|ETH|LTC|XRP|SOL|ADA|DOGE|BNB|DOT|AVAX|LINK)", u) or u.endswith("USDT"):
+        return "کریپتو"
+    if re.search(r"(OIL|BRENT|WTI|NGAS|NATGAS|XTI|XBR|XNG)", u):
+        return "انرژی"
+    if re.search(r"(US30|DJ30|DJI|WS30|NAS|NDX|US100|SPX|US500|SP500|DAX|GER|DE40|UK100|FTSE|JP225|NIKKEI|N225|HK50|FRA40|CAC|EU50|AUS200|STOXX)", u) or u in ("YM", "NQ", "ES"):
+        return "شاخص"
+    return "سایر"
+
+
+def _spec_derive(sp):
+    """مقادیر محاسبه‌ای: پیپ، ارزش پیپ، هزینه‌ی اسپرد، سواپ شبانه به پول حساب (در صورت امکان)."""
+    if not sp or sp.get("error"):
+        return sp
+    dg = int(sp["digits"])
+    pt = sp.get("point") or 10 ** -dg
+    pip = pt * (10 if dg in (3, 5) else 1)
+    tv, ts = sp.get("tick_value") or 0, sp.get("tick_size") or 0
+    sp["pip_size"] = pip
+    sp["pip_value"] = (tv / ts * pip) if tv and ts else None
+    sp["spread_pips"] = (sp["spread"] * pt / pip) if sp.get("spread") is not None else None
+    sp["spread_cost"] = (sp["spread_pips"] * sp["pip_value"]) if sp.get("spread_pips") is not None and sp.get("pip_value") else None
+    sp["category"] = _cat_of(sp["symbol"])
+    name = "".join(ch for ch in sp["symbol"] if ch.isalpha()).upper()
+    if not sp.get("base") and len(name) >= 6:
+        sp["base"], sp["profit_ccy"] = name[:3], name[3:6]
+    mode = sp.get("swap_mode")
+    kind = {1: "points", 2: "base", 3: "margin", 4: "deposit", 5: "interest", 6: "interest", 7: "points", 8: "points"}.get(mode) if sp.get("platform") == "MT5" \
+        else {0: "points", 1: "base", 2: "interest", 3: "margin"}.get(mode)
+    sp["swap_unit"] = kind
+    acct = sp.get("acct_ccy")
+    px = ((sp.get("bid") or 0) + (sp.get("ask") or 0)) / 2
+
+    def money(v):
+        if v is None or kind is None:
+            return None
+        if kind == "points":
+            return v * pt / ts * tv if ts and tv else None
+        if kind == "deposit":
+            return v
+        if kind == "base":
+            return v if acct and sp.get("base") == acct else None
+        if kind == "margin":
+            return v if acct and sp.get("margin_ccy") == acct else None
+        if kind == "interest" and sp.get("contract") and px and acct and sp.get("profit_ccy") == acct:
+            return v / 100.0 / 360.0 * sp["contract"] * px
+        return None
+    sp["swap_long_money"], sp["swap_short_money"] = money(sp.get("swap_long")), money(sp.get("swap_short"))
+    r3 = sp.get("swap3")
+    sp["swap3_day"] = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"][r3] if isinstance(r3, int) and 0 <= r3 <= 6 else None
+    sp["tradable"] = sp.get("trade_mode") not in (0,)
+    return sp
+
+
+@app.get("/api/symspec")
+def symspec_ep():
+    syms = [x.strip() for x in request.args.get("symbols", "").split(",") if x.strip()][:30]
+    out = []
+    for sy in syms:
+        key = (BE.name, sy)
+        h = SPEC_CACHE.get(key)
+        if h and time.time() - h[0] < 300:
+            out.append(h[1])
+            continue
+        try:
+            sp = BE.symspec(sy)
+            sp = _spec_derive(sp) if sp else dict(symbol=sy, error="نماد پیدا نشد")
+            SPEC_CACHE[key] = (time.time(), sp)
+        except BErr as e:
+            sp = dict(symbol=sy, error=e.msg)
+        out.append(sp)
+    return jsonify(out)
+
+
 # ===================== SL/TP خودکار و معامله خودکار (جایگزین بخش‌های اکسپرت EMA_MultiPair_Alert) =====================
 AUTO_DEF = dict(
-    sltp=dict(enabled=False, sl_on=True, tp_on=True, sl_mode="pips", sl_val=20.0, tp_mode="rr", tp_val=2.0, symbols=""),
+    sltp=dict(enabled=False, sl_on=True, tp_on=True, sl_mode="pips", sl_val=20.0, tp_mode="rr", tp_val=2.0, symbols="",
+              atr_tf="h1", atr_n=14),
     trade=dict(enabled=False, lot_mode="fixed", lot=0.01, risk_pct=1.0, sl_mode="pips", sl_val=20.0, tp_mode="pips",
-               tp_val=40.0, invert=False, one_per_symbol=True, tfs=dict(h1=False, h4=True, d1=True, w1=True)),
+               tp_val=40.0, atr_tf="h1", atr_n=14, invert=False, one_per_symbol=True, tfs=dict(h1=False, h4=True, d1=True, w1=True)),
     rules=dict(enabled=True, max_open_on=True, max_open=5, daily_loss_on=True, daily_loss_pct=5.0, max_risk_on=True,
                max_risk_pct=2.0, apply_manual=False),
     # مدیریت خودکار معامله‌های باز (روی سرور؛ با بسته بودن اپ هم کار می‌کند)
@@ -1821,10 +2160,14 @@ def _auto_valid(src):
     for grp in ("sltp", "trade"):
         for k in ("sl_val", "tp_val"):
             num(grp, k, 0, 1e7)
-        if c[grp]["sl_mode"] not in ("pips", "usd"):
+        if c[grp]["sl_mode"] not in ("pips", "usd", "atr"):
             raise BErr("حالت SL نامعتبر است", 400)
-        if c[grp]["tp_mode"] not in ("pips", "usd", "rr"):
+        if c[grp]["tp_mode"] not in ("pips", "usd", "rr", "atr"):
             raise BErr("حالت TP نامعتبر است", 400)
+        num(grp, "atr_n", 2, 200)
+        c[grp]["atr_n"] = int(c[grp]["atr_n"])
+        if c[grp]["atr_tf"] not in ("h1", "h4", "d1", "w1"):
+            raise BErr("تایم‌فریم ATR نامعتبر است", 400)
     import re
     syms = [x.strip() for x in str(c["sltp"]["symbols"]).replace(";", ",").split(",") if x.strip()]
     if len(syms) > 40 or any(not re.fullmatch(r"[A-Za-z0-9._#\-+]{1,32}", x) for x in syms):
@@ -1895,8 +2238,12 @@ def _pipvalue(info):  # دلار به ازای هر پیپ برای ۱ لات
     return info["tick_value"] * (_pipsize(info) / ts)
 
 
-def _dist(mode, val, info, lots, sl_dist=None):
+def _dist(mode, val, info, lots, sl_dist=None, atr=None):
     """فاصله قیمتی از مبلغ پیپ / دلار / ریسک به ریوارد"""
+    if mode == "atr":  # ضریبی از ATR
+        if not atr:
+            raise BErr("ATR نماد در دسترس نیست", 400)
+        return val * atr
     if mode == "pips":
         return val * _pipsize(info)
     if mode == "usd":
@@ -1966,18 +2313,23 @@ def _auto_open(b, sym, tfk, name, level, row):
     d = 1 if side == "B" else -1
     price = tk["ask"] if side == "B" else tk["bid"]
     a = b.account()
+    atr = None
+    if "atr" in (t["sl_mode"], t["tp_mode"]):
+        atr = _atr_price(b, sym, t.get("atr_tf", "h1"), int(t.get("atr_n", 14)))
     if t["lot_mode"] == "risk":
         pv = _pipvalue(info)
-        if not t["sl_val"] or not pv:
+        sl_pips = t["sl_val"] * atr / _pipsize(info) if t["sl_mode"] == "atr" else t["sl_val"]
+        if not sl_pips or not pv:
             return "محاسبه حجم از ریسک ممکن نشد"
-        lots = a["equity"] * t["risk_pct"] / 100 / (t["sl_val"] * pv)
+        lots = a["equity"] * t["risk_pct"] / 100 / (sl_pips * pv)
     else:
         lots = t["lot"]
     lots = _lots_ok(lots, info)
     if lots <= 0:
         return "حجم نامعتبر"
-    sl_dist = _dist(t["sl_mode"], t["sl_val"], info, lots)
-    tp_dist = _dist(t["tp_mode"], t["tp_val"], info, lots, sl_dist) if t["tp_val"] > 0 else 0
+    mind = _min_dist(info) * 1.1
+    sl_dist = max(_dist(t["sl_mode"], t["sl_val"], info, lots, None, atr), mind)
+    tp_dist = max(_dist(t["tp_mode"], t["tp_val"], info, lots, sl_dist, atr), mind) if t["tp_val"] > 0 else 0
     if sl_dist <= 0:
         return "SL الزامی است"
     why = _rules_check(b, sym, lots, sl_dist, info)
@@ -2005,6 +2357,25 @@ def auto_trade_from_alert(b, sym, tfk, name, level, row):
         tg_send(f"🤖 <b>معامله خودکار انجام نشد</b>\n{sym} · {name} · {EMA_TFL[tfk]}\nدلیل: {H(why)}")
 
 
+AUTOSLTP_DONE = set(_load("sltp_done.json", []))  # "پلتفرم:تیکت"؛ بعد از ری‌استارت پل، SL/TP که کاربر عمداً برداشته دوباره گذاشته نمی‌شود
+AUTOSLTP_NEXT = {}
+
+
+def _atr_price(b, sym, tfk, n):
+    def calc():
+        d, rows = b.candles(sym, tfk, n * 3 + 30)
+        closed = rows[:-1]
+        if len(closed) < n + 2:
+            raise BErr("تاریخچه برای محاسبه‌ی ATR کافی نیست", 400)
+        return _atr([r[2] for r in closed], [r[3] for r in closed], [r[4] for r in closed], n)
+    return cached(("atr", b.name, sym, tfk, n), 300, calc)
+
+
+def _min_dist(info):
+    """حداقل فاصله‌ی مجاز از قیمت (Stops Level + اسپرد) به واحد قیمت"""
+    return ((info.get("stops_level") or 0) + (info.get("spread") or 0)) * 10 ** -info["digits"]
+
+
 def autosltp_step():
     c = AUTO_CFG["sltp"]
     if not c["enabled"] or not (c["sl_on"] or c["tp_on"]):
@@ -2023,8 +2394,10 @@ def autosltp_step():
                 if only and p["symbol"] not in only:
                     continue
                 need_sl, need_tp = c["sl_on"] and not p["sl"], c["tp_on"] and not p["tp"]
-                key = (k, p["ticket"])
-                if not (need_sl or need_tp) or AUTOSLTP_TRIES.get(key, 0) >= 3:
+                key, dkey = (k, p["ticket"]), f"{k}:{p['ticket']}"
+                if not (need_sl or need_tp) or dkey in AUTOSLTP_DONE:
+                    continue
+                if AUTOSLTP_TRIES.get(key, 0) >= 4 or time.time() < AUTOSLTP_NEXT.get(key, 0):
                     continue
                 try:
                     info, tk = b.symbol_info(p["symbol"]), b.tick(p["symbol"])
@@ -2034,25 +2407,34 @@ def autosltp_step():
                     d, entry, lots, dg = (1 if p["side"] == "B" else -1), p["price"], p["lots"], info["digits"]
                     cur = tk["bid"] if d == 1 else tk["ask"]
                     sl, tp = p["sl"] or 0, p["tp"] or 0
-                    sl_dist = abs(entry - p["sl"]) if p["sl"] else _dist(c["sl_mode"], c["sl_val"], info, lots)
+                    atr = _atr_price(b, p["symbol"], c.get("atr_tf", "h1"), int(c.get("atr_n", 14))) \
+                        if ("atr" in (c["sl_mode"] if need_sl else "") or "atr" in (c["tp_mode"] if need_tp else "")) else None
+                    mind = _min_dist(info) * 1.1  # فاصله‌ی کمتر از Stops Level را بروکر رد می‌کند
+                    sl_dist = abs(entry - p["sl"]) if p["sl"] else max(_dist(c["sl_mode"], c["sl_val"], info, lots, None, atr), mind)
                     if need_sl:
                         sl = round(entry - d * sl_dist, dg)
-                        if (cur - sl) * d <= 0:
+                        if (cur - sl) * d <= mind:
                             sl = round(cur - d * sl_dist, dg)
                         if sl <= 0:
                             raise BErr("SL محاسبه‌شده نامعتبر است (فاصله خیلی زیاد)", 400)
                     if need_tp:
-                        td = _dist(c["tp_mode"], c["tp_val"], info, lots, sl_dist)
+                        td = _dist(c["tp_mode"], c["tp_val"], info, lots, sl_dist, atr)
                         if td > 0:
+                            td = max(td, mind)
                             tp = round(entry + d * td, dg)
-                            if (tp - cur) * d <= 0:
+                            if (tp - cur) * d <= mind:
                                 tp = round(cur + d * td, dg)
                     b.modify(p["ticket"], sl, tp)
-                    AUTOSLTP_TRIES[key] = 99
+                    AUTOSLTP_DONE.add(dkey)
+                    if len(AUTOSLTP_DONE) > 3000:
+                        AUTOSLTP_DONE.clear()
+                    _save("sltp_done.json", sorted(AUTOSLTP_DONE))
                     tg_send(f"🛡 <b>SL/TP خودکار گذاشته شد</b>\n{H(p['symbol'])} · {'خرید' if d == 1 else 'فروش'} · {lots} لات · {b.name} #{p['ticket']}\n"
                             f"SL: {sl or '—'} · TP: {tp or '—'}")
                 except BErr as e:
-                    if AUTOSLTP_TRIES[key] >= 3:
+                    n = AUTOSLTP_TRIES.get(key, 0)
+                    AUTOSLTP_NEXT[key] = time.time() + 30 * n  # تلاش مجدد با فاصله‌ی بیشتر
+                    if n >= 4:
                         tg_send(f"🛡 SL/TP خودکار برای {H(p['symbol'])} #{p['ticket']} ناموفق بود: {H(e.msg)}")
         finally:
             _tl.be = None

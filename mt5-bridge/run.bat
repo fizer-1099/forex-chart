@@ -1,4 +1,5 @@
 @echo off
+REM یادآوری: هر تنظیم در این فایل باید با کلمه‌ی set شروع شود (مثل set STREAM_ALLOW_TOKEN=0)؛ بدون set ویندوز خطای «is not recognized» می‌دهد.
 REM قبل از اجرا این مقادیر را عوض کنید
 set BRIDGE_TOKEN=PUT_A_LONG_RANDOM_TOKEN_HERE
 REM پلتفرم: both (هر دو همزمان؛ انتخاب از داخل اپ) یا mt5 یا mt4

@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="55">
+<meta name="app-version" content="56">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#111418">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1260,7 +1260,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v55'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v56'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1507,7 +1507,7 @@ function openTF(){
 }
 function openMenu(){
   const dl=$('dlg');
-  const it=[['Replay',()=>qs('rp')],['ژورنال معاملات',()=>qs('jr')],['ریسک و حجم',()=>qs('rk')],['+ سطح افقی',()=>$('lvl').click()],['پاک‌کردن سطوح',()=>$('clr').click()],['بارگذاری دوباره دیتای این نماد',()=>{CC.clear();loadSymbol(SYM)}],['بارگذاری CSV',()=>$('csvb').click()],['دیتای زنده و تاریخچه',()=>$('apib')&&$('apib').click()],['اتصال MT4 / MT5 (VPS)'+(MT5.ok?' ✓ '+(MT5.acc&&MT5.acc.platform||''):''),openMT5],[MT5.ok?'قیمت زنده: همیشه فعال ('+(MT5.acc&&MT5.acc.platform||'MT5')+')':'قیمت زنده (Twelve Data): '+(LIVE?'روشن':'خاموش'),toggleLive],['حساب و معاملات',openAcc],['لیست قیمت‌ها',openWatch],['ساعت بازارها',openMkt],['اخبار و تقویم اقتصادی',openNews],['تحلیل هوشمند (AI)',openAI],['محافظ اخبار مهم',openGuard],['هشدار EMA (چند جفت‌ارز)',openEMA],['معامله و SL/TP خودکار',openAuto],['ربات تلگرام',openTG],['پشتیبان‌گیری و بازیابی',openBackup],['تمام‌صفحه',toggleFS],['تنظیمات چارت',openSettings]];
+  const it=[['Replay',()=>qs('rp')],['ژورنال معاملات',()=>qs('jr')],['ریسک و حجم',()=>qs('rk')],['+ سطح افقی',()=>$('lvl').click()],['پاک‌کردن سطوح',()=>$('clr').click()],['بارگذاری دوباره دیتای این نماد',()=>{CC.clear();loadSymbol(SYM)}],['بارگذاری CSV',()=>$('csvb').click()],['دیتای زنده و تاریخچه',()=>$('apib')&&$('apib').click()],['اتصال MT4 / MT5 (VPS)'+(MT5.ok?' ✓ '+(MT5.acc&&MT5.acc.platform||''):''),openMT5],[MT5.ok?'قیمت زنده: همیشه فعال ('+(MT5.acc&&MT5.acc.platform||'MT5')+')':'قیمت زنده (Twelve Data): '+(LIVE?'روشن':'خاموش'),toggleLive],['حساب و معاملات',()=>openAcc()],['لیست قیمت‌ها',()=>openWatch()],['ساعت بازارها',openMkt],['اخبار و تقویم اقتصادی',openNews],['تحلیل هوشمند (AI)',openAI],['محافظ اخبار مهم',openGuard],['هشدار EMA (چند جفت‌ارز)',openEMA],['معامله و SL/TP خودکار',openAuto],['ربات تلگرام',openTG],['پشتیبان‌گیری و بازیابی',openBackup],['تمام‌صفحه',toggleFS],['تنظیمات چارت',openSettings]];
   dl.innerHTML='<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>منو</b></div>'+it.map((x,i)=>`<button class="tl" data-i="${i}">${x[0]}</button>`).join('');
   dl.style.display='block';$('dcl').onclick=()=>dl.style.display='none';
   dl.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{dl.style.display='none';it[+b.dataset.i][1]()});
@@ -2249,7 +2249,7 @@ function openAI(){
     if(MT5.ok&&MT5.acc&&MT5.acc.ai===false){$q('aist').textContent='سرویس هوش مصنوعی تنظیم نشده است؛ دکمه «⚙ تنظیم سرویس» را بزنید.';return}
     if(!AISY.length){$q('aist').textContent='حداقل یک نماد انتخاب کنید.';return}
     const t0=Date.now(),tm=setInterval(()=>$q('aist').textContent='در حال تحلیل... '+Math.floor((Date.now()-t0)/1000)+' ثانیه (ممکن است تا ۲ دقیقه طول بکشد)',500);$q('aigo').disabled=true;
-    try{const j=MT5.ok?await mtPost('/api/analyze',{symbols:AISY.map(MT5S),scope:AISC},180000):await srvPost('/api/analyze',{symbol:SYM,candles:D.slice(-150).map(b=>[b.time,b.open,b.high,b.low,b.close])},180000);show(j.text,'');try{localStorage.setItem('fx_ai',JSON.stringify({t:Date.now(),text:j.text}))}catch(e){}$q('aist').textContent='انجام شد'}
+    try{const j=MT5.ok?await aiRun('/api/analyze',{symbols:AISY.map(MT5S),scope:AISC},t=>{$q('aist').textContent='در حال تحلیل... '+t+' ثانیه'}):await srvPost('/api/analyze',{symbol:SYM,candles:D.slice(-150).map(b=>[b.time,b.open,b.high,b.low,b.close])},180000);show(j.text,'');try{localStorage.setItem('fx_ai',JSON.stringify({t:Date.now(),text:j.text}))}catch(e){}$q('aist').textContent='انجام شد'}
     catch(e){$q('aist').textContent='خطا: '+e.message}
     finally{clearInterval(tm);$q('aigo').disabled=false}
   };
@@ -2427,6 +2427,21 @@ function tpPosRender(){
 }
 // ---- تنظیم سرویس هوش مصنوعی (هر سرویس‌دهنده سازگار با OpenAI یا Anthropic) ----
 const AIP=[['Anthropic (Claude)','anthropic',''],['OpenAI','openai','https://api.openai.com/v1'],['DeepSeek','openai','https://api.deepseek.com'],['OpenRouter','openai','https://openrouter.ai/api/v1'],['Google Gemini','openai','https://generativelanguage.googleapis.com/v1beta/openai/'],['Groq','openai','https://api.groq.com/openai/v1'],['سرویس دلخواه یا ایرانی (سازگار با OpenAI)','openai','']];
+// ---- اجرای تحلیل/تست هوش مصنوعی به‌صورت کار پس‌زمینه روی پل (تونل درخواست طولانی را قطع می‌کند و اپ «Failed to fetch» می‌دید) ----
+async function aiRun(path,body,tick){
+  const j=await mtPost(path,{...body,async:true},20000);
+  if(j.text!==undefined)return j;                 // پل قدیمی: پاسخ مستقیم
+  if(!j.job)throw new Error('پاسخ نامعتبر از پل');
+  const t0=Date.now();let fails=0;
+  for(;;){
+    await new Promise(r=>setTimeout(r,1500));
+    if(Date.now()-t0>330000)throw new Error('زمان انتظار تمام شد (بیش از ۵ دقیقه)');
+    let r;try{r=await mtTO('/api/aijob/'+j.job,12000);fails=0}catch(e){if(++fails>6)throw new Error('ارتباط با پل قطع شد: '+e.message);continue}
+    if(r.status==='done')return r;
+    if(r.status==='error')throw new Error(r.error);
+    if(tick)tick(Math.floor((Date.now()-t0)/1000));
+  }
+}
 async function openAICfg(){
   if(!MT5.ok){alert('تنظیم سرویس هوش مصنوعی روی VPS ذخیره می‌شود؛ اول به MT5 وصل شوید.\n(برای سرور Render متغیرهای AI_PROVIDER، AI_BASE_URL، AI_API_KEY و AI_MODEL را در Environment بگذارید.)');return}
   const dl=$('dlg');let c={provider:'anthropic',base_url:'',model:'',has_key:false};
@@ -2438,7 +2453,7 @@ async function openAICfg(){
 <label class="row"><span class="mut" style="flex:1">آدرس (Base URL)</span><input id="a_url" dir="ltr" style="width:100%" value="${c.base_url||''}" placeholder="https://.../v1"></label>
 <label class="row"><span class="mut" style="flex:1">نام مدل</span><input id="a_mod" dir="ltr" style="width:100%" value="${c.model||''}" placeholder="مثلاً deepseek-chat (طبق مستندات سرویس)"></label>
 <label class="row"><span class="mut" style="flex:1">کلید API</span><input id="a_key" type="password" dir="ltr" style="width:100%" placeholder="${c.has_key?'ذخیره شده؛ برای تغییر بنویسید':'sk-...'}"></label>
-<div class="row"><button id="a_save">ذخیره روی VPS</button><button id="a_test">تست اتصال</button><button id="a_clr">حذف تنظیمات</button></div><div id="a_st" class="mut" style="font-size:12px;line-height:1.8"></div>
+<div class="row"><button id="a_save">ذخیره روی VPS</button><button id="a_test">تست اتصال</button><button id="a_diag">عیب‌یابی شبکه</button><button id="a_clr">حذف تنظیمات</button></div><div id="a_st" class="mut" style="font-size:12px;line-height:1.8;white-space:pre-line"></div>
 <p class="mut" style="font-size:11px;line-height:1.8">نکته: VPS باید به آدرس سرویس انتخابی دسترسی داشته باشد. برخی سرویس‌های ایرانی ممکن است فقط از IP ایران پاسخ بدهند. اگر سرویس را عوض کردید، کلید جدید را هم وارد کنید.</p>`;
   dl.style.display='block';$('dcl').onclick=()=>dl.style.display='none';
   const st=t=>$q('a_st').textContent=t;
@@ -2446,7 +2461,8 @@ async function openAICfg(){
   $('a_save').onclick=async()=>{const x=AIP[+$('a_pre').value],key=$('a_key').value.trim(),changed=x[1]!==c.provider||(x[1]!=='anthropic'&&norm($('a_url').value)!==norm(c.base_url));
     if(changed&&!key&&!confirm('سرویس تغییر کرده ولی کلید جدیدی ننوشتید؛ کلید قبلی استفاده می‌شود. ادامه؟'))return;
     st('در حال ذخیره...');try{const j=await mtPost('/api/aiconfig',{provider:x[1],base_url:x[1]==='anthropic'?'':$('a_url').value.trim(),model:$('a_mod').value.trim(),key},10000);c=j;if(MT5.acc)MT5.acc.ai=!!j.has_key;$('a_key').value='';st('✓ ذخیره شد؛ «تست اتصال» را بزنید')}catch(e){st('✗ '+e.message)}};
-  $('a_test').onclick=async()=>{st('در حال تست (تا یک دقیقه)...');try{const j=await mtPost('/api/aitest',{},70000);st('✓ پاسخ سرویس: '+j.text)}catch(e){st('✗ '+e.message)}};
+  $('a_test').onclick=async()=>{st('در حال تست...');try{const j=await aiRun('/api/aitest',{},t=>st('در حال تست... '+t+' ثانیه'));st('✓ پاسخ سرویس: '+j.text)}catch(e){st('✗ '+e.message)}};
+  $('a_diag').onclick=async()=>{st('در حال بررسی مسیر شبکه VPS ← سرویس...');try{const j=await mtTO('/api/aidiag',40000);st(j.steps.map(x=>(x.ok?'✓ ':'✗ ')+x.step+' ('+x.ms+'ms): '+x.detail).join('\n'))}catch(e){st('✗ '+e.message+' (فایل mt5_bridge.py را به‌روز کنید)')}};
   $('a_clr').onclick=async()=>{if(!confirm('کلید و تنظیمات هوش مصنوعی از VPS پاک شود؟'))return;try{await mtPost('/api/aiconfig',{clear:true},8000);if(MT5.acc)MT5.acc.ai=false;st('حذف شد')}catch(e){st('✗ '+e.message)}};
 }
 // ---- ربات تلگرام (جایگزین): تنظیم از داخل اپ، پشتیبانی از کانال ----
@@ -2474,6 +2490,13 @@ async function openTG(){
 }
 
 // ===== هشدار برخورد قیمت به EMA/SMA روی چند نماد (روی VPS اجرا می‌شود و به تلگرام می‌رود) =====
+function emaStatus(s){
+  if(!s||s.state==='idle')return '<div class="mut" style="font-size:12px;margin:4px 0">هنوز اسکنی انجام نشده (یا هشدار EMA خاموش است).</div>';
+  const t=s.t?new Date(s.t*1000).toLocaleTimeString('fa-IR'):'';
+  const col=s.state==='offline'?'#dc2626':s.state==='fallback'?'#b45309':'#16a34a',ic=s.state==='offline'?'⛔':s.state==='fallback'?'⚠':'✓';
+  const txt=s.state==='offline'?(s.msg||'پلتفرم وصل نیست'):('آخرین اسکن '+t+' · '+s.scanned+' از '+s.total+' نماد · '+(s.platform||'')+(s.msg?' — '+s.msg:''));
+  return '<div style="border:1px solid '+col+';color:'+col+';border-radius:10px;padding:6px 10px;margin:6px 0;font-size:12px;line-height:1.8">'+ic+' '+esc(txt)+'</div>';
+}
 async function openEMA(){
   const dl=$('dlg'),head='<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>هشدار EMA (چند جفت‌ارز)</b></div>';
   dl.style.display='block';
@@ -2481,13 +2504,14 @@ async function openEMA(){
   if(!MT5.ok){dl.innerHTML=head+'<p class="mut">این هشدارها روی VPS اجرا می‌شوند و حتی با بسته بودن اپ کار می‌کنند. اول از منو به «اتصال MT4 / MT5» وصل شوید.</p>';back();return}
   let j;try{j=await mtTO('/api/ema',10000)}catch(e){dl.innerHTML=head+'<p class="mut">خطا: '+esc(e.message)+'<br>فایل mt5_bridge.py روی VPS را به نسخه جدید به‌روز کنید.</p>';back();return}
   const c=j.cfg,TL=[['h1','1H'],['h4','4H'],['d1','Daily'],['w1','Weekly']];
-  const pf=(j.platforms.includes(c.platform)?c.platform:(j.platforms.includes(MT5.pf)?MT5.pf:j.platforms[0]));
+  const pf=c.platform||'';   // خالی = خودکار
   const er=Object.entries(j.errors||{});
   dl.innerHTML=head+`
 <p class="mut" style="font-size:12px;line-height:1.9">وقتی کندل بسته‌شده‌ی یک نماد به EMA/SMA برخورد کند، پیام به تلگرام می‌رود (برای هر کندل فقط یک‌بار). مثل اکسپرت قبلی، ولی با هر دو پلتفرم کار می‌کند و نیازی به اکسپرت جدا ندارد. توکن و Chat ID را در «ربات تلگرام» وارد کنید.</p>
 <label class="row"><span class="mut" style="flex:1">هشدار EMA فعال باشد</span><input type="checkbox" id="e_on"${c.enabled?' checked':''}></label>
-<label class="row"><span class="mut" style="flex:1">اجرا روی پلتفرم</span><select id="e_pf">${j.platforms.map(p=>`<option value="${p}"${p===pf?' selected':''}>${p.toUpperCase()}</option>`).join('')}</select></label>
-<div class="mut" style="font-size:12px">نمادها (با کاما؛ دقیقاً به اسم بروکر، مثل XAUUSD_o)</div>
+<label class="row"><span class="mut" style="flex:1">اجرا روی پلتفرم</span><select id="e_pf"><option value=""${pf===''?' selected':''}>خودکار (هر پلتفرمی که وصل است)</option>${j.platforms.map(p=>`<option value="${p}"${p===pf?' selected':''}>${p.toUpperCase()}</option>`).join('')}</select></label>
+<label class="row"><span class="mut" style="flex:1">اگر پلتفرم انتخابی وصل نبود، از پلتفرم دیگر استفاده شود</span><input type="checkbox" id="e_fb"${c.fallback!==false?' checked':''}></label>${emaStatus(j.status)}
+<div class="mut" style="font-size:12px">نمادها (با کاما). اسم یکی از پلتفرم‌ها کافی است (مثل EURUSD_o)؛ پل خودش اسم معادل را روی پلتفرم دیگر (مثل EURUSD یا EURUSD.m) پیدا می‌کند.</div>
 <textarea id="e_sym" dir="ltr" rows="3" style="width:100%">${c.symbols}</textarea>
 <div class="row"><span class="mut">EMA سریع</span><input id="e_f" type="number" value="${c.fast}" style="width:70px"><span class="mut">EMA کند</span><input id="e_s" type="number" value="${c.slow}" style="width:70px"></div>
 <h4>کدام هشدارها فرستاده شود</h4>
@@ -2497,14 +2521,14 @@ ${TL.map(([k,l])=>`<div class="row" style="flex-wrap:nowrap"><b style="width:62p
 <label class="row"><span class="mut" style="flex:1">هر چند ثانیه بررسی شود</span><input id="e_iv" type="number" value="${c.interval}" style="width:70px"></label>
 <div class="row"><button id="e_save">ذخیره روی VPS</button><button id="e_scan">اسکن همین حالا</button></div>
 <div id="e_st" class="mut" style="font-size:12px;line-height:1.9;margin:6px 0"></div>
-${er.length?'<div class="mut" style="font-size:12px;color:#dc2626" dir="ltr">'+er.map(([k,v])=>k+': '+v).join('<br>')+'</div>':''}
+${er.length?'<details style="margin:6px 0"><summary class="mut" style="font-size:12px;color:#dc2626">⚠ '+er.length+' نماد مشکل دارد (برای دیدن بزنید)</summary><div class="mut" style="font-size:12px;color:#dc2626" dir="ltr">'+er.map(([k,v])=>esc(k)+': '+esc(v)).join('<br>')+'</div></details>':''}
 <h4>آخرین هشدارها</h4>
 <div class="mut" style="font-size:12px;line-height:2" dir="ltr">${(j.log||[]).length?j.log.map(x=>new Date(x.t*1000).toLocaleString()+' · '+x.text).join('<br>'):'هنوز هشداری ثبت نشده'}</div>
 <p class="mut" style="font-size:11px;line-height:1.8">بار اول، وضعیت فعلی کندل‌ها فقط ثبت می‌شود (بدون پیام) تا یکدفعه پیام‌های زیادی نیاید.</p>`;
   back();const st=t=>$('e_st').textContent=t;
   const syncL=()=>{document.querySelectorAll('.e_lf').forEach(x=>x.textContent=$('e_f').value);document.querySelectorAll('.e_ls').forEach(x=>x.textContent=$('e_s').value)};
   $('e_f').oninput=syncL;$('e_s').oninput=syncL;
-  const body=()=>({enabled:$('e_on').checked,platform:$('e_pf').value,symbols:$('e_sym').value,fast:+$('e_f').value,slow:+$('e_s').value,sma_on:$('e_so').checked,sma:+$('e_sp').value,buffer_on:$('e_bo').checked,buffer_pips:+$('e_bp').value,interval:+$('e_iv').value,tfs:Object.fromEntries(TL.map(([k])=>[k,{f:$('e_'+k+'f').checked,s:$('e_'+k+'s').checked}]))});
+  const body=()=>({enabled:$('e_on').checked,platform:$('e_pf').value,fallback:$('e_fb').checked,symbols:$('e_sym').value,fast:+$('e_f').value,slow:+$('e_s').value,sma_on:$('e_so').checked,sma:+$('e_sp').value,buffer_on:$('e_bo').checked,buffer_pips:+$('e_bp').value,interval:+$('e_iv').value,tfs:Object.fromEntries(TL.map(([k])=>[k,{f:$('e_'+k+'f').checked,s:$('e_'+k+'s').checked}]))});
   $('e_save').onclick=async()=>{st('در حال ذخیره...');try{await mtPost('/api/ema',body(),15000);st('✓ ذخیره شد؛ اسکن بعدی تا چند ثانیه دیگر شروع می‌شود')}catch(e){st('✗ '+e.message)}};
   $('e_scan').onclick=async()=>{st('در حال ذخیره و اسکن...');try{await mtPost('/api/ema',body(),15000);await mtPost('/api/ema/scan',{},10000);st('✓ اسکن شروع شد؛ چند لحظه بعد دوباره همین صفحه را باز کنید')}catch(e){st('✗ '+e.message)}};
 }
@@ -2519,13 +2543,15 @@ async function openAuto(){
   const sel=(id,o,v)=>`<select id="${id}">${o.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
   const chk=(id,v,l)=>`<label class="row"><span class="mut" style="flex:1">${l}</span><input type="checkbox" id="${id}"${v?' checked':''}></label>`;
   const num=(id,v,w=70,st='any')=>`<input id="${id}" type="number" step="${st}" value="${v}" style="width:${w}px">`;
-  const SLM=[['pips','پیپ'],['usd','دلار $']],TPM=[['pips','پیپ'],['usd','دلار $'],['rr','R:R (نسبت به SL)']];
+  const SLM=[['pips','پیپ'],['usd','دلار $'],['atr','ATR × ضریب']],TPM=[['pips','پیپ'],['usd','دلار $'],['rr','R:R (نسبت به SL)'],['atr','ATR × ضریب']],TFA=[['h1','H1'],['h4','H4'],['d1','D1'],['w1','W1']];
   dl.innerHTML=head+`
 <h4>۱) SL و TP خودکار برای معامله‌های بدون SL یا TP</h4>
 <p class="mut" style="font-size:12px;line-height:1.9">هر معامله‌ی بازی (از اپ یا خود MT4/MT5) که SL یا TP نداشته باشد، روی سرور خودکار ست می‌شود؛ حتی با بسته بودن اپ.</p>
 ${chk('a_s_on',S.enabled,'فعال باشد')}
 <div class="row" style="flex-wrap:nowrap"><label class="mut" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="a_sl_on"${S.sl_on?' checked':''}>SL</label>${sel('a_sl_m',SLM,S.sl_mode)}${num('a_sl_v',S.sl_val)}</div>
 <div class="row" style="flex-wrap:nowrap"><label class="mut" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="a_tp_on"${S.tp_on?' checked':''}>TP</label>${sel('a_tp_m',TPM,S.tp_mode)}${num('a_tp_v',S.tp_val)}</div>
+<div class="row mut" style="flex-wrap:nowrap;font-size:12px">ATR (برای حالت «ATR × ضریب»): تایم‌فریم ${sel('a_s_atf',TFA,S.atr_tf||'h1')} دوره ${num('a_s_atn',S.atr_n||14,60,1)}</div>
+<p class="mut" style="font-size:11px;line-height:1.8">SL/TP فقط یک‌بار برای هر معامله گذاشته می‌شود (اگر بعداً خودتان برداشتید دوباره اضافه نمی‌شود) و فاصله هیچ‌وقت از حداقل مجاز بروکر (Stops Level + اسپرد) کمتر نمی‌شود.</p>
 <div class="mut" style="font-size:12px">فقط روی این نمادها (خالی = همه، با کاما)</div>
 <input id="a_s_sy" dir="ltr" style="width:100%" value="${S.symbols}">
 <h4>۲) معامله خودکار بعد از هشدار EMA</h4>
@@ -2534,6 +2560,7 @@ ${chk('a_t_on',T.enabled,'فعال باشد')}
 <div class="row"><span class="mut">حجم</span>${sel('a_t_lm',[['fixed','ثابت'],['risk','از درصد ریسک']],T.lot_mode)}<span class="mut">لات</span>${num('a_t_lot',T.lot)}<span class="mut">ریسک٪</span>${num('a_t_rp',T.risk_pct)}</div>
 <div class="row" style="flex-wrap:nowrap"><b style="width:30px">SL</b>${sel('a_t_slm',SLM,T.sl_mode)}${num('a_t_slv',T.sl_val)}</div>
 <div class="row" style="flex-wrap:nowrap"><b style="width:30px">TP</b>${sel('a_t_tpm',TPM,T.tp_mode)}${num('a_t_tpv',T.tp_val)}</div>
+<div class="row mut" style="flex-wrap:nowrap;font-size:12px">ATR: تایم‌فریم ${sel('a_t_atf',TFA,T.atr_tf||'h1')} دوره ${num('a_t_atn',T.atr_n||14,60,1)}</div>
 ${chk('a_t_inv',T.invert,'جهت معکوس (کندل از زیر EMA ← خرید)')}
 ${chk('a_t_one',T.one_per_symbol,'برای هر نماد فقط یک معامله باز')}
 <div class="row"><span class="mut">تایم‌فریم‌هایی که معامله بازکنند:</span>${[['h1','1H'],['h4','4H'],['d1','Daily'],['w1','Weekly']].map(([k,l])=>`<label class="mut" style="display:flex;align-items:center;gap:3px"><input type="checkbox" id="a_tf_${k}"${T.tfs[k]?' checked':''}>${l}</label>`).join('')}</div>
@@ -2549,8 +2576,8 @@ ${chk('a_r_man',R.apply_manual,'این قوانین روی معامله‌های
   back();
   const g=id=>$(id),n=id=>+g(id).value;
   g('a_save').onclick=async()=>{
-    const body={sltp:{enabled:g('a_s_on').checked,sl_on:g('a_sl_on').checked,tp_on:g('a_tp_on').checked,sl_mode:g('a_sl_m').value,sl_val:n('a_sl_v'),tp_mode:g('a_tp_m').value,tp_val:n('a_tp_v'),symbols:g('a_s_sy').value},
-      trade:{enabled:g('a_t_on').checked,lot_mode:g('a_t_lm').value,lot:n('a_t_lot'),risk_pct:n('a_t_rp'),sl_mode:g('a_t_slm').value,sl_val:n('a_t_slv'),tp_mode:g('a_t_tpm').value,tp_val:n('a_t_tpv'),invert:g('a_t_inv').checked,one_per_symbol:g('a_t_one').checked,tfs:Object.fromEntries(['h1','h4','d1','w1'].map(k=>[k,g('a_tf_'+k).checked]))},
+    const body={sltp:{enabled:g('a_s_on').checked,sl_on:g('a_sl_on').checked,tp_on:g('a_tp_on').checked,sl_mode:g('a_sl_m').value,sl_val:n('a_sl_v'),tp_mode:g('a_tp_m').value,tp_val:n('a_tp_v'),symbols:g('a_s_sy').value,atr_tf:g('a_s_atf').value,atr_n:n('a_s_atn')},
+      trade:{enabled:g('a_t_on').checked,lot_mode:g('a_t_lm').value,lot:n('a_t_lot'),risk_pct:n('a_t_rp'),sl_mode:g('a_t_slm').value,sl_val:n('a_t_slv'),tp_mode:g('a_t_tpm').value,tp_val:n('a_t_tpv'),atr_tf:g('a_t_atf').value,atr_n:n('a_t_atn'),invert:g('a_t_inv').checked,one_per_symbol:g('a_t_one').checked,tfs:Object.fromEntries(['h1','h4','d1','w1'].map(k=>[k,g('a_tf_'+k).checked]))},
       rules:{enabled:g('a_r_on').checked,max_open_on:g('a_r_mo').checked,max_open:n('a_r_mov'),daily_loss_on:g('a_r_dl').checked,daily_loss_pct:n('a_r_dlv'),max_risk_on:g('a_r_mr').checked,max_risk_pct:n('a_r_mrv'),apply_manual:g('a_r_man').checked}};
     g('a_st').textContent='در حال ذخیره...';
     try{await mtPost('/api/auto',body,15000);g('a_st').textContent='✓ ذخیره شد'+(body.trade.enabled?' · معامله خودکار فعال است':'')}catch(e){g('a_st').textContent='✗ '+e.message}
@@ -4681,8 +4708,42 @@ function snapPr(t,pr){
   };
   $('symb').onclick=()=>window.openSyms();
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen())close()});
-  // ---- لیست قیمت‌ها (Market Watch) ----
-  const _ow=openWatch;let WS={tab:null,sort:'list'};
+  // ---- لیست قیمت‌ها (Market Watch) با مشخصات کامل هر نماد ----
+  const _ow=openWatch;let WS={tab:null,sort:'list',mode:'sum',open:null};
+  const SPC={};let spcBusy=false;
+  async function fetchSpec(list){
+    if(!MT5.ok||spcBusy)return;
+    const need=list.filter(s=>!SPC[s]||Date.now()-SPC[s].t>300000).slice(0,30);if(!need.length)return;
+    spcBusy=true;
+    try{const a=await mtTO('/api/symspec?symbols='+need.map(s=>encodeURIComponent(MT5S(s))).join(','),25000);
+      a.forEach(r=>{const k=r.symbol.slice(0,r.symbol.length-(MT5.suf||'').length);SPC[k]={t:Date.now(),d:r}})}
+    catch(e){need.forEach(s=>SPC[s]={t:Date.now(),d:{error:/404|HTTP/.test(e.message)?'پل قدیمی است (mt5_bridge.py را به‌روز کنید)':e.message}})}
+    spcBusy=false;
+  }
+  const fN=(v,n=2)=>v==null||v===''||isNaN(v)?'—':(+v).toLocaleString('en',{maximumFractionDigits:n});
+  const UNIT={points:'پوینت',base:'ارز پایه',margin:'ارز مارجین',interest:'٪ سالانه'};
+  const swapTxt=(d,k)=>{const raw=d['swap_'+k],m=d['swap_'+k+'_money'];return fN(raw,3)+' '+(d.swap_unit==='deposit'?(d.acct_ccy||''):(UNIT[d.swap_unit]||''))+(m!=null?' ≈ '+fN(m)+' '+(d.acct_ccy||'')+'/شب':'')};
+  const compact=d=>{
+    if(!d)return '…';if(d.error)return '—';
+    const sw=(k)=>d['swap_'+k+'_money']!=null?fN(d['swap_'+k+'_money']):fN(d['swap_'+k],2);
+    return 'پیپ '+(d.pip_value!=null?'$'+fN(d.pip_value):'—')+' · اسپرد '+fN(d.spread_pips,1)+'p · سواپ '+sw('long')+' / '+sw('short')+' · لات '+fN(d.volume_min,2)+'–'+fN(d.volume_max,0);
+  };
+  const detail=d=>{
+    if(!d)return '<div class="mut">در حال دریافت مشخصات...</div>';
+    if(d.error)return '<div class="mut" style="color:#dc2626">'+esc(d.error)+'</div>';
+    const pipv=d.pip_size?d.pip_size:1,sl=d.stops_level!=null&&d.point?d.stops_level*d.point/pipv:null;
+    const R=[['توضیح',d.description||d.category],['دسته',d.category+(d.path?' · '+d.path:'')],
+      ['ارزش هر پیپ (۱ لات)',d.pip_value!=null?'$ '+fN(d.pip_value):'—'],['اندازه‌ی پیپ',d.pip_size],
+      ['اسپرد',fN(d.spread,0)+' pt = '+fN(d.spread_pips,1)+' پیپ'+(d.spread_cost!=null?' ≈ $'+fN(d.spread_cost):'')],
+      ['سواپ خرید (Long)',swapTxt(d,'long')],['سواپ فروش (Short)',swapTxt(d,'short')],['سواپ سه‌برابر',d.swap3_day||'—'],
+      ['حجم قرارداد',fN(d.contract,0)],['حداقل / گام / حداکثر لات',fN(d.volume_min,2)+' / '+fN(d.volume_step,2)+' / '+fN(d.volume_max,2)],
+      ['مارجین ۱ لات',d.margin_1lot!=null?fN(d.margin_1lot)+' '+(d.acct_ccy||''):'—'],['اهرم حساب',d.leverage?'1 : '+d.leverage:'—'],
+      ['حداقل فاصله SL/TP',fN(d.stops_level,0)+' pt'+(sl!=null?' = '+fN(sl,1)+' پیپ':'')],['Freeze Level',fN(d.freeze_level,0)+' pt'],
+      ['ارقام اعشار',d.digits],['Tick (اندازه / ارزش)',d.tick_size+' / '+fN(d.tick_value,4)],
+      ['ارز پایه / سود / مارجین',(d.base||'—')+' / '+(d.profit_ccy||'—')+' / '+(d.margin_ccy||'—')],['وضعیت معامله',d.tradable===false?'غیرفعال':'مجاز']];
+    return '<div class="m55sg">'+R.map(([k,v])=>'<div><small>'+k+'</small><b dir="auto">'+esc(v==null?'—':v)+'</b></div>').join('')+'</div>'
+      +(d.platform==='MT4'&&!d.ea_spec?'<div class="mut" style="font-size:11px;margin-top:6px">⚠ برای سواپ، مارجین و حجم قرارداد، اکسپرت FxBridge را به نسخه ۱٫۲۰ به‌روز و دوباره کامپایل کنید.</div>':'');
+  };
   openWatch=function(){
     if(!MT5.ok)return _ow();
     const dl=$('dlg');dl.style.display='block';
@@ -4690,24 +4751,37 @@ function snapPr(t,pr){
       if(WS.sort==='chg')l.sort((a,b)=>Math.abs((PX[b]||{}).chg||0)-Math.abs((PX[a]||{}).chg||0));else if(WS.sort==='name')l.sort();return l.slice(0,60)};
     const paint=()=>{
       const el=$('m55wl');if(!el)return;
-      el.innerHTML=rows().map(s=>{const p=PX[s];return `<div class="m55w${s===SYM?' cur':''}" data-s="${esc(s)}"><div class="m55n"><b dir="ltr">${esc(s)}</b><small>${catOf(s)}${p&&p.ask!=null&&p.bid!=null?' · sp '+Math.round((p.ask-p.bid)*Math.pow(10,(String(+(+p.bid).toFixed(8)).split('.')[1]||'').length))+'pt':''}</small></div><div class="m55bid ${p&&p.dir>0?'m55u':p&&p.dir<0?'m55d':''}" dir="ltr">${p?fp(p.bid):'—'}</div><div class="m55ask" dir="ltr">${p?fp(p.ask):''}</div>${chgH(p)||'<small></small>'}</div>`}).join('')||'<div class="mut" style="padding:20px;text-align:center">گروه خالی است</div>';
-      el.querySelectorAll('.m55w').forEach(x=>x.onclick=()=>{closeW();loadSymbol(x.dataset.s)});
+      el.innerHTML=rows().map(s=>{const p=PX[s],sp=SPC[s]&&SPC[s].d,op=WS.open===s;
+        return `<div class="m55w${s===SYM?' cur':''}${op?' open':''}" data-s="${esc(s)}"><div class="m55n"><b dir="ltr">${esc(s)}</b><small>${catOf(s)}${p&&p.ask!=null&&p.bid!=null?' · sp '+Math.round((p.ask-p.bid)*Math.pow(10,(String(+(+p.bid).toFixed(8)).split('.')[1]||'').length))+'pt':''}</small></div><div class="m55bid ${p&&p.dir>0?'m55u':p&&p.dir<0?'m55d':''}" dir="ltr">${p?fp(p.bid):'—'}</div><div class="m55ask" dir="ltr">${p?fp(p.ask):''}</div>${chgH(p)||'<small></small>'}</div>`
+          +(op?`<div class="m55sx full">${detail(sp)}<div class="m55go"><button data-go="chart" data-s="${esc(s)}">📈 باز کردن چارت</button><button data-go="order" data-s="${esc(s)}" class="on">＋ سفارش</button></div></div>`
+            :(WS.mode==='sum'?`<div class="m55sx" data-s="${esc(s)}"><span dir="auto">${compact(sp)}</span></div>`:''))}).join('')||'<div class="mut" style="padding:20px;text-align:center">گروه خالی است</div>';
+      el.querySelectorAll('.m55w').forEach(x=>x.onclick=()=>{const s=x.dataset.s;WS.open=WS.open===s?null:s;paint();if(WS.open)fetchSpec([s]).then(paint)});
+      el.querySelectorAll('.m55sx:not(.full)').forEach(x=>x.onclick=()=>{WS.open=x.dataset.s;paint();fetchSpec([WS.open]).then(paint)});
+      el.querySelectorAll('[data-go]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const s=b.dataset.s;closeW();await loadSymbol(s);if(b.dataset.go==='order')openTP()});
     };
     const head=()=>{
       if(!WS.tab||(!grp(WS.tab)))WS.tab=GR.find(g=>g.id==='my'&&g.syms.length)?'my':(GR.find(g=>g.syms.length)||GR[0]).id;
       dl.innerHTML=`<div class="m55hd"><button id="dcl">←</button><b>لیست قیمت‌ها</b><button id="m55ws" aria-label="مدیریت نمادها">⚙</button></div>
       <div class="m55tabs">${GR.map(g=>`<button data-wt="${g.id}" class="${WS.tab===g.id?'on':''}">${g.icon||'📁'} ${esc(g.name)}</button>`).join('')}</div>
-      <div class="m55cats">${[['list','ترتیب گروه'],['chg','بیشترین تغییر'],['name','الفبا']].map(([k,l])=>`<button data-ws="${k}" class="${WS.sort===k?'on':''}">${l}</button>`).join('')}</div>
+      <div class="m55cats">${[['list','ترتیب گروه'],['chg','بیشترین تغییر'],['name','الفبا']].map(([k,l])=>`<button data-ws="${k}" class="${WS.sort===k?'on':''}">${l}</button>`).join('')}<button data-wm="sum" class="${WS.mode==='sum'?'on':''}">مشخصات: خلاصه</button><button data-wm="off" class="${WS.mode==='off'?'on':''}">مخفی</button></div>
       <div class="m55wh mut"><span>نماد</span><span>Bid</span><span>Ask</span><span>تغییر</span></div><div id="m55wl"></div>`;
       $('dcl').onclick=closeW;$('m55ws').onclick=()=>{closeW();window.openSyms()};
-      dl.querySelectorAll('[data-wt]').forEach(b=>b.onclick=()=>{WS.tab=b.dataset.wt;head();load()});
+      dl.querySelectorAll('[data-wt]').forEach(b=>b.onclick=()=>{WS.tab=b.dataset.wt;WS.open=null;head();load()});
       dl.querySelectorAll('[data-ws]').forEach(b=>b.onclick=()=>{WS.sort=b.dataset.ws;head();paint()});
+      dl.querySelectorAll('[data-wm]').forEach(b=>b.onclick=()=>{WS.mode=b.dataset.wm;head();paint();if(WS.mode==='sum')fetchSpec(rows()).then(paint)});
       paint();
     };
     const closeW=()=>{clearInterval(WT);dl.style.display='none'};
-    const load=async()=>{await fetchPx(rows());paint()};
-    head();load();clearInterval(WT);WT=setInterval(()=>{if($('m55wl'))load();else clearInterval(WT)},3000);
+    const load=async()=>{await fetchPx(rows());paint();if(WS.mode==='sum')fetchSpec(rows()).then(paint)};
+    head();load();clearInterval(WT);WT=setInterval(()=>{if($('m55wl')&&!WS.open)fetchPx(rows()).then(paint);else if(!$('m55wl'))clearInterval(WT)},3000);
   };
+  const css2=document.createElement('style');
+  css2.textContent=`
+  .m55sx{padding:0 6px 8px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--bd);margin-top:-4px;line-height:1.6;cursor:pointer}
+  .m55w.open{background:var(--grid);border-bottom:0}.m55sx.full{background:var(--grid);cursor:default;padding:6px 8px 10px;color:var(--fg)}
+  .m55sg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.m55sg>div{border:1px solid var(--bd);border-radius:10px;padding:5px 8px;background:var(--bg)}.m55sg small{display:block;font-size:10px;color:var(--mut)}.m55sg b{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+  .m55go{display:flex;gap:8px;margin-top:8px}.m55go button{flex:1;min-height:42px;border-radius:12px}`;
+  document.head.appendChild(css2);
   const css=document.createElement('style');
   css.textContent=`
   #m55{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45)}
@@ -5106,6 +5180,154 @@ function snapPr(t,pr){
   });
   const _bt=buildTrade;buildTrade=function(){_bt.apply(this,arguments);fill()};
   uiEvery(()=>{if($('t52auto')&&lpos())state(true).then(()=>{})},15000);
+})();
+
+
+// ===================== [ماژول ۲۲: حساب و معاملات — طراحی مجدد (v55)] =====================
+// کارت حساب (اکوییتی، بالانس، مارجین با نوار سطح مارجین)، تب‌های پوزیشن‌ها / سفارش‌ها / تاریخچه، فیلتر و مرتب‌سازی،
+// کارت هر معامله با نوار پیشرفت بین SL و TP و دکمه‌های سریع (چارت، ریسک‌فری، ½، بستن)، عملیات گروهی (همه، سودده‌ها، ضررده‌ها)
+(function(){
+  const root=document.createElement('div');root.id='m60';root.style.display='none';document.body.appendChild(root);
+  const S={tab:'pos',f:'all',sort:'time',per:7,hist:null,histBusy:false};
+  let timer=null;
+  const isOpen=()=>root.style.display==='block';
+  const close=()=>{root.style.display='none';clearInterval(timer)};
+  const M=(v,d=2)=>(+v||0).toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const sg=v=>(v>=0?'+':'−')+M(Math.abs(v));
+  // حدس اندازه‌ی پیپ برای نمادهای دیگر (فقط برای نمایش تقریبی فاصله)
+  const pipOf=(sym,px)=>/JPY/i.test(sym)?0.01:/XAU/i.test(sym)?0.1:/XAG/i.test(sym)?0.01:/BTC|ETH|US30|NAS|SPX|DAX|GER|UK100|JP225/i.test(sym)?1:(px>80?0.01:0.0001);
+  const pips=(p,a,b)=>Math.abs(a-b)/pipOf(p.symbol,p.price);
+  function progress(p){
+    if(!p.sl&&!p.tp)return '';
+    const d=p.side==='B'?1:-1,lo=Math.min(p.sl||p.price,p.tp||p.price,p.price-0.0000001),hi=Math.max(p.sl||p.price,p.tp||p.price,p.price+0.0000001);
+    const a=p.sl?(d>0?p.sl:p.tp||p.price):(d>0?p.price:p.tp),b=p.tp?(d>0?p.tp:p.sl||p.price):(d>0?p.price:p.sl);
+    const L=Math.min(a,b),R=Math.max(a,b),pos=R>L?Math.min(100,Math.max(0,(p.current-L)/(R-L)*100)):50,ent=R>L?(p.price-L)/(R-L)*100:50;
+    const slLeft=(d>0)===true;
+    return `<div class="m60bar" dir="ltr"><i class="e" style="left:${Math.min(100,Math.max(0,ent))}%"></i><i class="c" style="left:${pos}%"></i><span class="l">${p.sl?'SL '+p.sl:''}</span><span class="r">${p.tp?'TP '+p.tp:''}</span></div>`.replace(slLeft?'':'#','');
+  }
+  function posCard(p){
+    const pl=+p.profit||0,buy=p.side==='B',pp=(p.current-p.price)*(buy?1:-1)/pipOf(p.symbol,p.price);
+    const locked=p.sl&&((p.sl-p.price)*(buy?1:-1)>=0);
+    return `<div class="m60p ${buy?'b':'s'}" data-t="${p.ticket}"><div class="m60h"><b dir="ltr">${esc(p.symbol)}</b><span class="m60side">${buy?'BUY':'SELL'} ${(+p.lots).toFixed(2)}</span><span class="m60pl ${pl>=0?'m55u':'m55d'}" dir="ltr">${sg(pl)}</span></div>
+      <div class="m60sub" dir="ltr">${p.price} → ${p.current} · <b class="${pp>=0?'m55u':'m55d'}">${pp>=0?'+':''}${pp.toFixed(1)}p</b>${p.swap?' · swap '+M(p.swap):''} · #${p.ticket}${p.time?' · '+fmtT(p.time):''}</div>
+      ${progress(p)}
+      <div class="m60tags">${p.sl?`<span class="${locked?'ok':''}">${locked?'🛡 SL قفل سود':'SL'} ${pips(p,p.sl,p.price).toFixed(0)}p</span>`:'<span class="warn">⚠ بدون SL</span>'}${p.tp?`<span>TP ${pips(p,p.tp,p.price).toFixed(0)}p</span>`:''}</div>
+      <div class="m60act"><button data-q="chart">📈 چارت</button><button data-q="be">🛡 ریسک‌فری</button><button data-q="half">½</button><button data-q="close" class="dn">✕ بستن</button><button data-q="more">⋯</button></div></div>`;
+  }
+  function ordCard(o){
+    const buy=/b/i.test(o.type)||o.side==='B';const t=MT5.tick;
+    return `<div class="m60p ${buy?'b':'s'}" data-o="${o.ticket}"><div class="m60h"><b dir="ltr">${esc(o.symbol)}</b><span class="m60side">${OTN[o.type]||o.type} ${(+o.lots).toFixed(2)}</span><span class="mut" dir="ltr">@ ${o.price}</span></div>
+      <div class="m60sub" dir="ltr">SL ${o.sl||'—'} · TP ${o.tp||'—'} · #${o.ticket}</div>
+      <div class="m60act"><button data-q="oedit">✎ ویرایش</button><button data-q="ochart">📈 چارت</button><button data-q="ocancel" class="dn">✕ لغو سفارش</button></div></div>`;
+  }
+  function filtered(){
+    let l=(MT5.pos||[]).slice();
+    if(S.f==='sym')l=l.filter(p=>p.symbol===MT5S(SYM));
+    else if(S.f==='win')l=l.filter(p=>p.profit>0);else if(S.f==='loss')l=l.filter(p=>p.profit<0);
+    else if(S.f==='B'||S.f==='S')l=l.filter(p=>p.side===S.f);
+    const k={time:(a,b)=>(b.time||0)-(a.time||0),pl:(a,b)=>b.profit-a.profit,plr:(a,b)=>a.profit-b.profit,sym:(a,b)=>a.symbol.localeCompare(b.symbol),lots:(a,b)=>b.lots-a.lots}[S.sort];
+    return l.sort(k);
+  }
+  function draw(){
+    if(!isOpen())return;
+    const a=MT5.acc||{},pos=MT5.pos||[],ord=MT5.orders||[],fl=+a.profit||0,eq=+a.equity||0,lv=+a.level||0,cur=a.currency||'';
+    const gp=lv>=300?'#16a34a':lv>=150?'#f59e0b':'#dc2626',lvp=lv?Math.min(100,lv/10):0;
+    const keep=root.querySelector('.m60body'),sc=keep?keep.scrollTop:0;
+    let h=`<div class="m55sh"><div class="m55hd"><button id="m60x" aria-label="بستن">✕</button><div style="text-align:center;line-height:1.3"><b>حساب و معاملات</b><div class="mut" style="font-size:11px" dir="ltr">${a.platform||''} ${a.login||''} ${a.server?'· '+esc(a.server):''} <span class="m60dm ${a.demo?'d':'r'}">${a.demo?'DEMO':'REAL'}</span></div></div><button id="m60n" class="on">＋ سفارش</button></div>
+    <div class="m60acc"><div class="m60eq"><small>اکوییتی</small><b dir="ltr">${M(eq)} <em>${cur}</em></b><span class="${fl>=0?'m55u':'m55d'}" dir="ltr">شناور ${sg(fl)}</span></div>
+      <div class="m60g"><div><small>بالانس</small><b dir="ltr">${M(a.balance)}</b></div><div><small>مارجین</small><b dir="ltr">${M(a.margin)}</b></div><div><small>مارجین آزاد</small><b dir="ltr">${M(a.free)}</b></div><div><small>سطح مارجین</small><b dir="ltr" style="color:${gp}">${lv?M(lv,0)+'٪':'—'}</b></div></div>
+      <div class="m60lv"><i style="width:${lvp}%;background:${gp}"></i></div></div>
+    <div class="m55tabs"><button data-tab="pos" class="${S.tab==='pos'?'on':''}">پوزیشن‌ها <small>${pos.length}</small></button><button data-tab="ord" class="${S.tab==='ord'?'on':''}">سفارش‌ها <small>${ord.length}</small></button><button data-tab="his" class="${S.tab==='his'?'on':''}">تاریخچه</button><button data-tab="jr">📊 آمار و ژورنال</button></div><div class="m60body">`;
+    if(S.tab==='pos'){
+      const l=filtered(),tot=l.reduce((s,p)=>s+(+p.profit||0),0),lots=l.reduce((s,p)=>s+(+p.lots||0),0),nb=l.filter(p=>p.side==='B').length;
+      h+=`<div class="m55cats">${[['all','همه'],['sym','این نماد'],['win','سودده'],['loss','ضررده'],['B','BUY'],['S','SELL']].map(([k,t])=>`<button data-f="${k}" class="${S.f===k?'on':''}">${t}</button>`).join('')}<select id="m60s">${[['time','جدیدترین'],['pl','بیشترین سود'],['plr','بیشترین زیان'],['sym','نماد'],['lots','حجم']].map(([k,t])=>`<option value="${k}"${S.sort===k?' selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="m60sum"><span><small>${l.length} معامله · ${lots.toFixed(2)} lot</small><b class="${tot>=0?'m55u':'m55d'}" dir="ltr">${sg(tot)} ${cur}</b></span><span class="m60bulk"><button data-b="win">بستن سودده‌ها</button><button data-b="loss">بستن ضررده‌ها</button><button data-b="all" class="dn">بستن همه</button></span></div>`;
+      h+=l.map(posCard).join('')||'<div class="mut" style="text-align:center;padding:34px">پوزیشنی با این فیلتر وجود ندارد</div>';
+    }else if(S.tab==='ord'){
+      h+=(ord.length?`<div class="m60sum"><span><small>${ord.length} سفارش در انتظار</small></span><span class="m60bulk"><button data-b="ordall" class="dn">لغو همه</button></span></div>`:'')+(ord.map(ordCard).join('')||'<div class="mut" style="text-align:center;padding:34px">سفارش در انتظاری نیست</div>');
+    }else{
+      h+=`<div class="m55cats">${[[1,'امروز'],[7,'۷ روز'],[30,'۳۰ روز'],[90,'۹۰ روز']].map(([d,t])=>`<button data-p="${d}" class="${S.per===d?'on':''}">${t}</button>`).join('')}</div>`;
+      if(S.histBusy)h+='<div class="mut" style="padding:30px;text-align:center">در حال دریافت...</div>';
+      else if(!S.hist)h+='<div class="mut" style="padding:30px;text-align:center">تاریخچه در دسترس نیست (فایل mt5_bridge.py را به‌روز کنید)</div>';
+      else{const T=S.hist.slice().sort((x,y)=>y.ct-x.ct),net=T.reduce((s,t)=>s+t.net,0),w=T.filter(t=>t.net>0).length;
+        h+=`<div class="m60sum"><span><small>${T.length} معامله · ${T.length?Math.round(w/T.length*100):0}٪ برد</small><b class="${net>=0?'m55u':'m55d'}" dir="ltr">${sg(net)} ${cur}</b></span><span class="m60bulk"><button data-tab="jr">آمار کامل</button></span></div>`
+          +(T.slice(0,120).map(t=>`<div class="m60p ${t.side==='B'?'b':'s'} h"><div class="m60h"><b dir="ltr">${esc(t.sym)}</b><span class="m60side">${t.side==='B'?'BUY':'SELL'} ${(+t.lots).toFixed(2)}</span><span class="m60pl ${t.net>=0?'m55u':'m55d'}" dir="ltr">${sg(t.net)}</span></div><div class="m60sub" dir="ltr">${t.op!=null?(+t.op)+' → ':''}${t.cp}${t.why?' · '+t.why:''} · ${fmtT(t.ct)}</div></div>`).join('')||'<div class="mut" style="text-align:center;padding:30px">معامله‌ای در این بازه نیست</div>');}
+    }
+    h+='</div></div>';root.innerHTML=h;
+    const nb=root.querySelector('.m60body');if(nb)nb.scrollTop=sc;wire();
+  }
+  const sel=async t=>{SELT=t;NEWT=false;MTSIG='';syncLpos()};
+  const run=async(fn,msg)=>{try{await fn();flash(msg)}catch(e){flash(e.message)}};
+  function wire(){
+    $('m60x').onclick=close;$('m60n').onclick=()=>{close();openTP()};
+    root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=async()=>{if(b.dataset.tab==='jr'){close();window.openJournal();return}S.tab=b.dataset.tab;if(S.tab==='his')await loadHist();draw()});
+    root.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{S.f=b.dataset.f;draw()});
+    root.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{S.per=+b.dataset.p;await loadHist();draw()});
+    const so=$('m60s');if(so)so.onchange=()=>{S.sort=so.value;draw()};
+    root.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>bulk(b.dataset.b));
+    root.querySelectorAll('.m60p[data-t]').forEach(card=>{
+      const t=+card.dataset.t;
+      card.onclick=async e=>{
+        const b=e.target.closest('[data-q]');if(!b)return;const p=MT5.pos.find(x=>x.ticket===t);if(!p)return;const q=b.dataset.q;
+        if(q==='chart'){close();await loadSymbol(p.symbol);await sel(t)}
+        else if(q==='be'){await sel(t);window.m54BE(0)}
+        else if(q==='half'){await sel(t);window.m54Partial(.5)}
+        else if(q==='close'){if(confirm('بستن پوزیشن #'+t+' ('+p.symbol+')؟'))run(()=>mt('/api/close',{ticket:t}),'پوزیشن بسته شد')}
+        else if(q==='more')posSheet(p);
+      };
+    });
+    root.querySelectorAll('.m60p[data-o]').forEach(card=>{
+      const t=+card.dataset.o;
+      card.onclick=async e=>{
+        const b=e.target.closest('[data-q]');if(!b)return;const o=MT5.orders.find(x=>x.ticket===t);if(!o)return;const q=b.dataset.q;
+        if(q==='ocancel'){if(confirm('لغو سفارش #'+t+'؟'))run(()=>mt('/api/cancel',{ticket:t}),'سفارش لغو شد')}
+        else if(q==='oedit')editSheet(o,'ord');else if(q==='ochart'){close();loadSymbol(o.symbol)}
+      };
+    });
+  }
+  async function bulk(mode){
+    const pos=MT5.pos||[],ord=MT5.orders||[];
+    if(mode==='ordall'){if(!ord.length||!confirm('همه‌ی '+ord.length+' سفارش در انتظار لغو شود؟'))return;try{await Promise.all(ord.map(o=>mt('/api/cancel',{ticket:o.ticket})));flash('سفارش‌ها لغو شد')}catch(e){flash(e.message)}return}
+    const l=mode==='win'?pos.filter(p=>p.profit>0):mode==='loss'?pos.filter(p=>p.profit<0):pos;
+    if(!l.length){flash('معامله‌ای برای بستن نیست');return}
+    const tot=l.reduce((s,p)=>s+(+p.profit||0),0);
+    if(!confirm('بستن '+l.length+' معامله'+(mode==='win'?' سودده':mode==='loss'?' ضررده':'')+' (مجموع '+sg(tot)+')؟'))return;
+    try{const r=await mt('/api/close_bulk',{mode:mode==='win'?'winners':mode==='loss'?'losers':'all',pct:1,symbol:''});const nc=(r.closed||[]).length,nf=(r.failed||[]).length;flash(nf?'بسته شد: '+nc+' · ناموفق: '+nf+' ('+r.failed[0].error+')':nc+' معامله بسته شد')}catch(e){flash(e.message)}
+  }
+  async function loadHist(){
+    S.histBusy=true;draw();
+    try{const to=Math.floor(Date.now()/1000),d=await mtTO('/api/history?from='+(to-S.per*86400)+'&to='+to,30000);S.hist=jBuild(Array.isArray(d)?d:[])}catch(e){S.hist=null}
+    S.histBusy=false;
+  }
+  window.openAcc=function(){
+    if(!MT5.ok){
+      root.style.display='block';root.innerHTML='<div class="m55sh"><div class="m55hd"><button id="m60x">✕</button><b>حساب و معاملات</b><span></span></div><p class="mut" style="padding:20px;text-align:center;line-height:2">برای دیدن حساب، پوزیشن‌ها و تاریخچه به MT4/MT5 وصل شوید.</p><button id="m60c" class="on" style="min-height:46px">اتصال MT4/MT5</button></div>';
+      $('m60x').onclick=close;$('m60c').onclick=()=>{close();openMT5()};return}
+    root.style.display='block';draw();clearInterval(timer);timer=setInterval(draw,2000);
+    if(S.tab==='his')loadHist().then(draw);
+  };
+  window.closeAcc=function(){close();try{clearInterval(ACI)}catch(e){}$('acc').style.display='none';$('acd').style.display='none'};
+  const css=document.createElement('style');
+  css.textContent=`
+  #m60{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45)}
+  .m60body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .m60dm{font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:5px;color:#fff;margin-inline-start:4px}.m60dm.d{background:#2563eb}.m60dm.r{background:#dc2626}
+  .m60acc{background:linear-gradient(135deg,var(--surf),var(--grid));border:1px solid var(--bd);border-radius:16px;padding:10px 12px;margin-bottom:10px}
+  .m60eq{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.m60eq small{width:100%;font-size:11px;color:var(--mut)}.m60eq b{font-size:26px;font-variant-numeric:tabular-nums}.m60eq em{font-size:12px;font-style:normal;color:var(--mut)}.m60eq span{font-weight:700;font-size:13px}
+  .m60g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.m60g small{display:block;font-size:10px;color:var(--mut)}.m60g b{font-size:13px;font-variant-numeric:tabular-nums}
+  .m60lv{height:6px;border-radius:3px;background:var(--grid);margin-top:8px;overflow:hidden;direction:ltr}.m60lv i{display:block;height:100%}
+  .m60sum{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px;flex-wrap:wrap}.m60sum small{display:block;font-size:11px;color:var(--mut)}.m60sum b{font-size:17px;font-variant-numeric:tabular-nums}
+  .m60bulk{display:flex;gap:6px}.m60bulk button{font-size:11.5px;padding:6px 10px;border-radius:999px}.m60bulk .dn,.m60act .dn{color:#dc2626;border-color:#dc262655}
+  .m55cats select{flex:none;height:34px;border-radius:999px;padding:0 10px}
+  .m60p{border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:8px;border-inline-start:5px solid #2563eb;background:var(--bg)}.m60p.s{border-inline-start-color:#dc2626}
+  .m60h{display:flex;align-items:center;gap:8px}.m60h b{font-size:15px}.m60side{font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;color:#fff;background:#2563eb}.m60p.s .m60side{background:#dc2626}.m60pl{margin-inline-start:auto;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+  .m60sub{font-size:11.5px;color:var(--mut);margin-top:4px;line-height:1.7}
+  .m60bar{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#dc262655,var(--grid) 50%,#16a34a55);margin:12px 0 4px}.m60bar i{position:absolute;top:-3px;width:3px;height:14px;border-radius:2px;transform:translateX(-50%)}.m60bar .e{background:var(--mut)}.m60bar .c{background:var(--ac);width:6px;height:16px;top:-4px;border-radius:3px}
+  .m60bar span{position:absolute;top:12px;font-size:10px;color:var(--mut)}.m60bar .l{left:0}.m60bar .r{right:0}
+  .m60tags{display:flex;gap:6px;margin:16px 0 6px;flex-wrap:wrap}.m60tags span{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--grid);color:var(--mut)}.m60tags .ok{background:#16a34a22;color:#16a34a}.m60tags .warn{background:#f59e0b22;color:#b45309}
+  .m60act{display:flex;gap:6px;margin-top:6px}.m60act button{flex:1;min-height:38px;font-size:12px;border-radius:12px;padding:0 4px;white-space:nowrap}
+  .m60p.h{padding:8px 12px}`;
+  document.head.appendChild(css);
 })();
 
 </script>

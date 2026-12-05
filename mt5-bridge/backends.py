@@ -200,7 +200,33 @@ class Mt5Backend:
         if i is None:
             return None
         return dict(tick_value=i.trade_tick_value, tick_size=i.trade_tick_size, digits=i.digits, spread=i.spread,
-                    volume_min=i.volume_min, volume_step=i.volume_step, volume_max=i.volume_max)
+                    volume_min=i.volume_min, volume_step=i.volume_step, volume_max=i.volume_max,
+                    stops_level=getattr(i, "trade_stops_level", 0))
+
+    @_locked
+    def symspec(self, sym):
+        m = self.m
+        i = m.symbol_info(sym)
+        if i is None:
+            return None
+        m.symbol_select(sym, True)
+        tk = m.symbol_info_tick(sym)
+        a = m.account_info()
+        g = lambda k, d=0: getattr(i, k, d)
+        d = dict(symbol=sym, description=g("description", ""), path=g("path", ""), base=g("currency_base", ""),
+                 profit_ccy=g("currency_profit", ""), margin_ccy=g("currency_margin", ""), digits=i.digits, point=i.point,
+                 contract=g("trade_contract_size", 0), tick_value=i.trade_tick_value, tick_size=i.trade_tick_size,
+                 volume_min=i.volume_min, volume_step=i.volume_step, volume_max=i.volume_max, spread=i.spread,
+                 stops_level=g("trade_stops_level", 0), freeze_level=g("trade_freeze_level", 0), swap_long=g("swap_long", 0),
+                 swap_short=g("swap_short", 0), swap_mode=g("swap_mode", 0), swap3=g("swap_rollover3days", 3),
+                 trade_mode=g("trade_mode", 4), bid=tk.bid if tk else None, ask=tk.ask if tk else None,
+                 acct_ccy=a.currency if a else "", leverage=a.leverage if a else 0, platform="MT5")
+        try:
+            if tk:
+                d["margin_1lot"] = m.order_calc_margin(m.ORDER_TYPE_BUY, sym, 1.0, tk.ask)
+        except Exception:
+            pass
+        return d
 
     def _fill(self, sym, pending):
         m = self.m
@@ -512,9 +538,33 @@ class Mt4Backend:
             raise
         v = lines[0].strip().split(",")
         info = dict(digits=int(float(v[0])), tick_value=float(v[1]), tick_size=float(v[2]), spread=float(v[3]),
-                    volume_min=float(v[4]), volume_step=float(v[5]), volume_max=float(v[6]))
+                    volume_min=float(v[4]), volume_step=float(v[5]), volume_max=float(v[6]),
+                    stops_level=int(float(v[7])) if len(v) > 7 and v[7] else 0)  # فیلد هشتم را اکسپرت ۱٫۲۰ به بعد می‌فرستد
         self.si[sym] = (time.time(), info)
         return info
+
+    def symspec(self, sym):
+        sym = _sym(sym)
+        base = self.symbol_info(sym)
+        if base is None:
+            return None
+        d = dict(symbol=sym, digits=base["digits"], point=10 ** -base["digits"], tick_value=base["tick_value"], tick_size=base["tick_size"],
+                 spread=base["spread"], volume_min=base["volume_min"], volume_step=base["volume_step"], volume_max=base["volume_max"],
+                 stops_level=base.get("stops_level", 0), platform="MT4")
+        try:
+            v = self._call("symspec", [sym])[0].strip().split(",")
+            d.update(contract=float(v[0]), swap_long=float(v[1]), swap_short=float(v[2]), swap_mode=int(float(v[3])),
+                     margin_1lot=float(v[4]), stops_level=int(float(v[5])), freeze_level=int(float(v[6])), point=float(v[7]),
+                     trade_mode=int(float(v[8])), ea_spec=True)
+        except BErr as e:
+            if e.code in (503, 504):
+                raise  # اکسپرت قدیمی دستور symspec را ندارد؛ فقط مشخصات پایه نمایش داده می‌شود
+        t = self.ticks.get(sym)
+        if t:
+            d["bid"], d["ask"] = t["bid"], t["ask"]
+        a = self.account()
+        d["acct_ccy"] = a["currency"] if a else ""
+        return d
 
     def order(self, sym, side, typ, lots, price, sl, tp):
         sym = _sym(sym)
