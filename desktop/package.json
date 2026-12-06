@@ -1,6 +1,6 @@
 {
   "name": "forex-chart-desktop",
-  "version": "56.0.0",
+  "version": "57.0.0",
   "description": "Forex Chart - Windows app",
   "main": "main.js",
   "private": true,
