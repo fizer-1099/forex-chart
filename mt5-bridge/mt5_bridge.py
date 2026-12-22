@@ -1499,9 +1499,17 @@ def _mg_one(b, pf, p, st, c):
     pip = _pipsize(info) if info else 0.0001
     entry, sl, tp = p["price"], float(p["sl"] or 0), float(p["tp"] or 0)
     gain = (price - entry) * d
+    # ارزش دلاری هر ۱ واحد حرکت قیمت برای حجم همین معامله
+    money = (info["tick_value"] / info["tick_size"] * p["lots"]) if info and info.get("tick_size") else 0
+    unit = lambda mode: ((1 / money if money else 0) if mode == "usd"
+                         else _atr_price(b, p["symbol"], "m15", 14) if mode == "atr" else pip)
     changed = False
 
     def trig(mode, val):
+        if mode == "usd":
+            return money > 0 and gain * money >= val
+        if mode == "atr":
+            return gain >= val * unit("atr")
         if mode == "rr":
             return st.get("r0", 0) > 0 and gain >= val * st["r0"]
         if mode == "pct":
@@ -1509,7 +1517,11 @@ def _mg_one(b, pf, p, st, c):
         return gain >= val * pip
 
     if c["be_on"] and not st.get("be"):
-        lock = round(entry + d * c["be_lock"] * pip, dg)
+        t = b.tick(p["symbol"]) or {}
+        spread = max(0.0, t.get("ask", 0) - t.get("bid", 0))
+        fees = _commission(b, p) + max(0.0, -float(p.get("swap") or 0))
+        extra = c["be_lock"] * (pip if c["be_mode"] == "atr" else unit(c["be_mode"]))
+        lock = round(entry + d * ((fees / money if money else 0) + spread + extra), dg)
         if sl and (sl - lock) * d >= -pip * 0.01:  # SL از قبل در ریسک‌فری یا بهتر از آن است
             st["be"] = True
             return True
@@ -1520,17 +1532,39 @@ def _mg_one(b, pf, p, st, c):
             st["be"] = True
             glog(f"ریسک‌فری خودکار {p['symbol']} #{p['ticket']} → SL {lock}")
             if c.get("notify"):
-                tg_send(f"🛡 <b>ریسک‌فری خودکار</b>\n{H(p['symbol'])} #{p['ticket']}\nSL به {lock} رفت (ورود + {c['be_lock']:g} پیپ)")
+                tg_send(f"🛡 <b>ریسک‌فری خودکار</b>\n{H(p['symbol'])} #{p['ticket']}\nSL به {lock} رفت (ورود + کمیسیون، سواپ و اسپرد)")
             return True
     if c["tr_on"] and sl > 0 and (not c["tr_after_be"] or st.get("be") or not c["be_on"]):
         if any(r["pf"] == pf and r["ticket"] == p["ticket"] for r in TRAILS):  # تریلینگ دستی فعال است؛ تداخل نکنیم
             return changed
         if trig(c["tr_mode"], c["tr_start"]):
-            tr = round(price - d * c["tr_dist"] * pip, dg)
-            if (tr - sl) * d > max(c["tr_step"] * pip, pip * 0.1):
+            tr = round(price - d * c["tr_dist"] * unit(c["tr_mode"]), dg)
+            if (tr - sl) * d > max(c["tr_step"] * unit(c["tr_mode"]), pip * 0.1):
                 b.modify(p["ticket"], tr, tp)
                 changed = True
     return changed
+
+
+def _commission(b, p):
+    """برآورد کمیسیون رفت‌وبرگشت این معامله (پول حساب)، از تاریخچه‌ی ۶۰ روز اخیر"""
+    def calc():
+        now = int(time.time())
+        return b.history(now - 60 * 86400, now + 86400)
+    try:
+        deals = cached(("comm", b.name), 120, calc)
+    except Exception:
+        return 0.0
+    cost = lambda ds: max(0.0, -sum((x.get("comm") or 0) + (x.get("fee") or 0) for x in ds))
+    groups = {}
+    for x in deals:
+        if x["symbol"] == p["symbol"]:
+            groups.setdefault(x.get("pos") or x["ticket"], []).append(x)
+    own = cost(groups.pop(p["ticket"], []))
+    # معامله‌های بسته‌شده‌ی همین نماد: کمیسیون کامل هر لات
+    rates = sorted(cost(g) / max(x["lots"] for x in g) for g in groups.values() if len(g) > 1)
+    if rates:
+        return max(own, rates[len(rates) // 2] * p["lots"])
+    return own * 2  # بدون سابقه: محتاطانه دو برابر کمیسیون ورود
 
 
 def manage_step():
@@ -2226,7 +2260,7 @@ def _auto_valid(src):
     m = c["manage"]
     for k, lo, hi in (("be_val", 0, 1e5), ("be_lock", 0, 1000), ("tr_start", 0, 1e5), ("tr_dist", 0.1, 1e5), ("tr_step", 0, 1000)):
         num("manage", k, lo, hi)
-    if m["be_mode"] not in ("pips", "rr", "pct") or m["tr_mode"] not in ("pips", "rr"):
+    if m["be_mode"] not in ("pips", "rr", "pct", "usd", "atr") or m["tr_mode"] not in ("pips", "rr", "usd", "atr"):
         raise BErr("حالت ریسک‌فری/تریلینگ خودکار نامعتبر است", 400)
     msyms = [x.strip() for x in str(m["symbols"]).replace(";", ",").split(",") if x.strip()]
     if len(msyms) > 40 or any(not re.fullmatch(r"[A-Za-z0-9._#\-+]{1,32}", x) for x in msyms):

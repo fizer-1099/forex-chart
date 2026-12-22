@@ -586,7 +586,7 @@ function renderLg(pn){
   pn.names.forEach(n=>mkb(lab(n)+' ✕',()=>{offInd(n);IB[n]&&IB[n].classList.remove('on');saveState()},CFG[n].st[0][0]));
 }
 function onInd(n){
-  const df=DEFS[n],c=CFG[n];let ch=chart,pn=null,bs=null,shared=false;
+  if(IND[n])offInd(n);const df=DEFS[n],c=CFG[n];let ch=chart,pn=null,bs=null,shared=false;
   if(!df.ov){
     if(c.p.mg){if(!SH)SH=mkPane(110);pn=SH;shared=true}else pn=mkPane(80);
     ch=pn.ch;pn.names.push(n);
@@ -679,8 +679,20 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
   add('kijun',{s:'Kijun',n:'Kijun-sen (MTF و شیفت)',f:[['k','دوره',26],['tfm','تایم‌فریم به دقیقه (۰=فعلی، ۶۰، ۲۴۰)',0],['sh','شیفت (کندل)',0]],st:[['Kijun','#2563eb',2]]},kj);
   add('tk',{s:'Tenkan/Kijun',n:'Kijun Tenkan',f:[['t','Tenkan',9],['k','Kijun',26]],st:[['Tenkan','#ef4444',1],['Kijun','#2563eb',2]]},tk);
   add('tkx',{s:'Ichi Cross',n:'Ichimoku Cross (فلش کراس)',mkr:1,f:[['t','Tenkan',9],['k','Kijun',26]],st:[['Cross','#6b7280',1]]},tkx);
-  add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',f:[['a','دوره ۱',9],['b','دوره ۲',26],['c','دوره ۳',52]],st:[['H9','#f87171',1],['L9','#f87171',1],['H26','#60a5fa',1],['L26','#60a5fa',1],['H52','#a78bfa',2],['L52','#a78bfa',2]]},hl);
-  add('apivot',{s:'AutoPivot',n:'Auto Pivot (روزانه، همراه گذشته)',f:[],st:['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[x,i?(i%2?'#22c55e':'#ef4444'):'#eab308',1])},apv);
+  add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',f:[['a','دوره ۱',9],['b','دوره ۲',26],['c','دوره ۳',52],['box','باکس متحرک (۱/۰)',0]],st:[['H9','#f87171',1],['L9','#f87171',1],['H26','#60a5fa',1],['L26','#60a5fa',1],['H52','#a78bfa',2],['L52','#a78bfa',2]]},hl);
+  const PV={};
+  function apv2(d,p){const out=Array.from({length:21},()=>[]);if(!d.length||d[1]&&d[1].time-d[0].time>=86400)return out;
+    const key=MT5.pf+'|'+SYM,day=t=>Math.floor(t/86400),today=day(d[d.length-1].time);
+    let c=PV[key];if(!c||c.day!==today){c=PV[key]={day:today,d1:null};mt('/api/candles?symbol='+encodeURIComponent(MT5S(SYM))+'&tf=d1&n=80').then(j=>{c.d1=(j.rows||[]).map(x=>({time:x[0],high:x[2],low:x[3],close:x[4]}));Object.keys(IND).filter(n=>n.split('#')[0]==='apivot').forEach(calcInd)}).catch(()=>{delete PV[key]})}
+    if(!Array.isArray(c.d1))return out;
+    [t=>day(t),t=>Math.floor((day(t)+4)/7),t=>{const x=new Date(t*1000);return x.getUTCFullYear()*12+x.getUTCMonth()}].forEach((K,g)=>{
+      if(!+p[['d','w','m'][g]])return;const now=K(d[d.length-1].time),old=c.d1.filter(b=>K(b.time)<now);if(!old.length)return;
+      const pk=K(old[old.length-1].time),q=old.filter(b=>K(b.time)===pk),h=Math.max(...q.map(b=>b.high)),l=Math.min(...q.map(b=>b.low)),P=(h+l+q[q.length-1].close)/3,r=h-l;
+      const v=[P,2*P-l,2*P-h,P+r,P-r,h+2*(P-l),l-2*(h-P)],n=1+2*Math.max(0,Math.min(3,+p.n));
+      d.forEach(b=>{if(day(b.time)===today)for(let k=0;k<n;k++)out[g*7+k].push({time:b.time,value:v[k]})})});
+    return out}
+  add('apivot',{s:'Pivot D/W/M',n:'Auto Pivot (امروز: روزانه، هفتگی، ماهانه)',f:[['d','روزانه (۱/۰)',1],['w','هفتگی (۱/۰)',1],['m','ماهانه (۱/۰)',1],['n','تعداد سطوح R/S (۰ تا ۳)',2]],
+    st:['D','W','M'].flatMap((t,g)=>['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[t+' '+x,['#eab308','#2563eb','#a855f7'][g],i?1:2]))},apv2);
 })();
 // ===== دکمه‌ی برگشت گوشی: اول پنجره‌ی باز را می‌بندد؛ خروج فقط با دو بار فشردن (v59) =====
 window.addEventListener('load',()=>{try{
@@ -696,6 +708,8 @@ window.addEventListener('load',()=>{try{
     if(DR.sel!=null){DR.sel=null;DR.grab=0;drawPrim.rq&&drawPrim.rq();window.m5Sync&&m5Sync();return true}
     return false}
   history.replaceState(ST,'');history.pushState(GD,'');
+  const CA=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App;let ex=0;
+  if(CA)CA.addListener('backButton',()=>{if(closeTop())return;if(Date.now()-ex<2000)return CA.exitApp();ex=Date.now();flash('برای خروج دوباره «برگشت» را بزنید')});
   window.addEventListener('popstate',()=>{
     if(closeTop()){history.pushState(GD,'');return}
     if(!armed){armed=1;flash('برای خروج از برنامه، دوباره «برگشت» را بزنید');clearTimeout(tmr);tmr=setTimeout(()=>{armed=0;history.pushState(GD,'')},2200)}
@@ -5104,16 +5118,16 @@ function snapPr(t,pr){
       h+='</div>';
       const G=CFG57&&CFG57.manage;
       if(G){
-        const MO=(id,v,all)=>`<select id="${id}">${(all?[['pips','پیپ سود'],['rr','ضریب ریسک (R)'],['pct','٪ مسیر تا TP']]:[['pips','پیپ سود'],['rr','ضریب ریسک (R)']]).map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
+        const MO=(id,v,all)=>`<select id="${id}">${(all?[['pips','پیپ سود'],['rr','ضریب ریسک (R)'],['pct','٪ مسیر تا TP'],['usd','سود دلاری ($)'],['atr','خودکار (×ATR)']]:[['usd','سود دلاری ($)'],['atr','خودکار (×ATR)'],['pips','پیپ سود'],['rr','ضریب ریسک (R)']]).map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
         h+=`<div class="m57box"><div class="m57h"><b>🤖 ریسک‌فری و تریلینگ خودکار</b><span class="mut">روی سرور پل اجرا می‌شود؛ اپ بسته هم باشد کار می‌کند</span></div>
         <label class="m57rw"><input type="checkbox" id="g_on" ${G.enabled?'checked':''}><span><b>فعال برای همه‌ی معامله‌های باز</b></span></label>
         <div class="m57sub"><label class="m57rw"><input type="checkbox" id="g_be" ${G.be_on?'checked':''}><span><b>ریسک‌فری خودکار</b></span></label>
           <div class="m57rw"><span class="mut">وقتی سود رسید به</span>${MO('g_bem',G.be_mode,true)}<input id="g_bev" type="number" step="any" value="${G.be_val}"></div>
-          <div class="m57rw"><span class="mut">آن‌گاه SL برود به ورود + (پیپ)</span><input id="g_bel" type="number" step="any" value="${G.be_lock}"></div></div>
+          <div class="m57rw"><span class="mut">آن‌گاه SL برود به ورود + (پیپ؛ در حالت دلاری $)</span><input id="g_bel" type="number" step="any" value="${G.be_lock}"></div></div>
         <div class="m57sub"><label class="m57rw"><input type="checkbox" id="g_tr" ${G.tr_on?'checked':''}><span><b>تریلینگ خودکار</b></span></label>
           <label class="m57rw"><input type="checkbox" id="g_tab" ${G.tr_after_be?'checked':''}><span class="mut">فقط بعد از ریسک‌فری شروع شود</span></label>
           <div class="m57rw"><span class="mut">شروع وقتی سود رسید به</span>${MO('g_trm',G.tr_mode,false)}<input id="g_trs" type="number" step="any" value="${G.tr_start}"></div>
-          <div class="m57rw"><span class="mut">فاصله‌ی SL از قیمت (پیپ)</span><input id="g_trd" type="number" step="any" value="${G.tr_dist}"></div>
+          <div class="m57rw"><span class="mut">فاصله‌ی SL از قیمت (پیپ؛ در حالت دلاری $)</span><input id="g_trd" type="number" step="any" value="${G.tr_dist}"></div>
           <div class="m57rw"><span class="mut">حداقل جابه‌جایی SL (پیپ)</span><input id="g_trp" type="number" step="any" value="${G.tr_step}"></div></div>
         <div class="m57rw"><span class="mut">فقط این نمادها (خالی = همه)</span><input id="g_sy" dir="ltr" style="width:130px" value="${esc(G.symbols)}" placeholder="EURUSD,XAUUSD"></div>
         <label class="m57rw"><input type="checkbox" id="g_nt" ${G.notify?'checked':''}><span class="mut">اعلان تلگرام هنگام ریسک‌فری</span></label>
@@ -5251,7 +5265,7 @@ function snapPr(t,pr){
     try{CACHE={t:Date.now(),j:await mtTO('/api/manage/state',8000)}}catch(e){CACHE={t:Date.now(),j:null}}
     return CACHE.j;
   }
-  const trig=(m,v)=>m==='rr'?v+'R':m==='pct'?v+'٪ مسیر تا TP':'+'+v+' پیپ';
+  const trig=(m,v)=>m==='usd'?v+'$':m==='rr'?v+'R':m==='pct'?v+'٪ مسیر تا TP':'+'+v+' پیپ';
   async function fill(){
     const old=$('t52auto');if(old)old.remove();
     const p=lpos()?LPOS:null,q=$('t52q');if(!p||!q)return;
@@ -5654,5 +5668,30 @@ function snapPr(t,pr){
 })();
 
 </script>
+<style>#qls:not(.qo){display:none!important}#qls.qo{display:grid!important;grid-template-columns:repeat(4,44px);gap:6px;padding:8px;position:fixed!important;left:8px!important;top:auto!important;right:auto!important;bottom:calc(80px + env(safe-area-inset-bottom,0px))!important;width:auto!important;height:auto!important;transform:none!important;z-index:40}
+#qls.qo>button{width:44px!important;height:44px!important;min-width:0!important;margin:0!important}
+#qlsF{position:fixed;left:8px;bottom:calc(26px + env(safe-area-inset-bottom,0px));width:46px;height:46px;border-radius:50%;border:0;background:#2563eb;color:#fff;font-size:22px;z-index:40}</style>
+<script>(()=>{const f=document.createElement('button');f.id='qlsF';f.textContent='✎';f.setAttribute('aria-label','ابزار رسم');document.body.appendChild(f);
+document.addEventListener('click',e=>{const q=document.getElementById('qls');if(!q)return;if(e.target===f)q.classList.toggle('qo');else if(e.target.closest('#qls button'))setTimeout(()=>q.classList.remove('qo'),150)})})()</script>
+<script>(()=>{let cv,h,at=+localStorage.getItem('fx_boxat')||0,drag=0;
+function init(){const el=chart.chartElement();el.style.position='relative';
+cv=document.createElement('canvas');cv.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
+h=document.createElement('button');h.textContent='↔';h.style.cssText='position:absolute;bottom:34px;width:40px;height:40px;margin-left:-20px;border-radius:50%;border:0;background:#111827;color:#fff;touch-action:none;z-index:4';
+el.append(cv,h);
+h.onpointerdown=e=>{drag=1;h.setPointerCapture(e.pointerId);e.stopPropagation()};h.onpointerup=h.onpointercancel=()=>{drag=0;localStorage.setItem('fx_boxat',at)};
+h.onpointermove=e=>{if(!drag)return;const i=Math.round(chart.timeScale().coordinateToLogical(e.clientX-el.getBoundingClientRect().left));const b=base[Math.max(0,Math.min(base.length-1,i))];if(b)at=b.time}}
+function draw(){const n=Object.keys(IND).find(k=>k.split('#')[0]==='ichihl'&&+CFG[k].p.box&&!CFG[k].hid);
+if(!n||!base.length){if(cv)cv.style.display=h.style.display='none';return}
+if(!cv)init();cv.style.display=h.style.display='';const el=chart.chartElement(),ts=chart.timeScale(),W=ts.width(),H=el.clientHeight-ts.height(),r=devicePixelRatio||1;
+cv.width=W*r;cv.height=H*r;cv.style.width=W+'px';cv.style.height=H+'px';const g=cv.getContext('2d');g.scale(r,r);
+let i=base.length-1;while(i>0&&base[i].time>at&&at)i--;
+const X=k=>ts.logicalToCoordinate(k),x=X(i);if(x===null)return;h.style.left=Math.max(20,Math.min(W-20,x))+'px';
+g.strokeStyle='#111827';g.lineWidth=2;g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();
+const p=CFG[n].p;[[+p.c||52,'#7c3aed'],[+p.b||26,'#2563eb'],[+p.a||9,'#dc2626']].forEach(([len,col],j)=>{
+const q=base.slice(Math.max(0,i-len+1),i+1),y1=candles.priceToCoordinate(Math.max(...q.map(b=>b.high))),y2=candles.priceToCoordinate(Math.min(...q.map(b=>b.low)));
+const l=X(i-len+1),f=X(i+len);if(y1===null||y2===null||l===null||f===null)return;
+g.strokeStyle=g.fillStyle=col;g.lineWidth=1.5;g.setLineDash([]);g.globalAlpha=.08;g.fillRect(l,y1,x-l,y2-y1);g.globalAlpha=1;g.strokeRect(l,y1,x-l,y2-y1);
+g.setLineDash([5,4]);g.strokeRect(x,y1,f-x,y2-y1);g.font='12px sans-serif';g.fillText(String(len),f-18,14+j*14)})}
+setInterval(()=>{try{draw()}catch(e){console.error(e)}},80)})()</script>
 </body>
 </html>
