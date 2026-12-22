@@ -1,0 +1,5 @@
+MetaTrader5; sys_platform == "win32"
+flask>=3.0
+flask-cors>=4.0
+waitress>=3.0
+certifi
