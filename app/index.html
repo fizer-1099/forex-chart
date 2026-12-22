@@ -682,6 +682,25 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
   add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',f:[['a','دوره ۱',9],['b','دوره ۲',26],['c','دوره ۳',52]],st:[['H9','#f87171',1],['L9','#f87171',1],['H26','#60a5fa',1],['L26','#60a5fa',1],['H52','#a78bfa',2],['L52','#a78bfa',2]]},hl);
   add('apivot',{s:'AutoPivot',n:'Auto Pivot (روزانه، همراه گذشته)',f:[],st:['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[x,i?(i%2?'#22c55e':'#ef4444'):'#eab308',1])},apv);
 })();
+// ===== دکمه‌ی برگشت گوشی: اول پنجره‌ی باز را می‌بندد؛ خروج فقط با دو بار فشردن (v59) =====
+window.addEventListener('load',()=>{try{
+  const ST={fx:'root'},GD={fx:'guard'};let armed=0,tmr=null;
+  const vis=e=>{if(!e)return false;const c=getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden')return false;const r=e.getBoundingClientRect();return r.width>30&&r.height>30};
+  const closeBtn=e=>[...e.querySelectorAll('button')].find(b=>{const t=(b.textContent||'').trim();return /^(←|✕|×|✖)/.test(t)||/^بستن/.test(t)||b.id==='dcl'||b.id==='ocl'});
+  const PAN=['#dr','#ma','#rp','#al'],MOD=['#m63','#m60','#m57','#m56','#m55','#tpg','#dlg','#acd','#sym'];
+  function closeTop(){
+    try{if(window.ringOpen&&window.closeRing){closeRing();return true}}catch(e){}
+    for(const q of MOD){const e=document.querySelector(q);if(vis(e)){const b=closeBtn(e);if(b)b.click();else e.style.display='none';return true}}
+    for(const q of PAN){const e=document.querySelector(q);if(e&&e.classList.contains('show')&&vis(e)){e.classList.remove('show');document.querySelectorAll('[data-p="'+q.slice(1)+'"]').forEach(b=>b.classList.remove('on'));return true}}
+    if(DR.tool||DR.pend){const b=document.querySelector('#qls [data-q=cur]');if(b)b.click();else{DR.tool=null;DR.pend=null}return true}
+    if(DR.sel!=null){DR.sel=null;DR.grab=0;drawPrim.rq&&drawPrim.rq();window.m5Sync&&m5Sync();return true}
+    return false}
+  history.replaceState(ST,'');history.pushState(GD,'');
+  window.addEventListener('popstate',()=>{
+    if(closeTop()){history.pushState(GD,'');return}
+    if(!armed){armed=1;flash('برای خروج از برنامه، دوباره «برگشت» را بزنید');clearTimeout(tmr);tmr=setTimeout(()=>{armed=0;history.pushState(GD,'')},2200)}
+  });
+}catch(err){console.error('back',err)}});
 function ensureInst(id){
   const b=String(id).split('#')[0];if(!DEFS[b])return false;
   if(!DEFS[id])DEFS[id]=DEFS[b];if(!CALC[id])CALC[id]=CALC[b];if(!CFG[id])CFG[id]=mk(id);return true;
@@ -1042,7 +1061,7 @@ function editTap(p){
     DR.grab=0;saveState();$('info').textContent='';drawPrim.rq&&drawPrim.rq();return;
   }
   if(s){const g=geo(s,W,H);if(g)for(let i=0;i<g.P.length;i++)if(Math.hypot(x-g.P[i][0],y-g.P[i][1])<24){DR.grab=i+1;$('info').textContent='محل جدید نقطه را لمس کنید';drawPrim.rq&&drawPrim.rq();return}}
-  let bi=null,bd=18;DR.items.forEach((it,i)=>{const d=dist(it,x,y);if(d<bd){bd=d;bi=i}});
+  let bi=null,bd=30;DR.items.forEach((it,i)=>{const d=dist(it,x,y);if(d<bd){bd=d;bi=i}});
   DR.sel=bi;if(bi!=null)$('drc').value=DR.items[bi].c;$('info').textContent=bi!=null?'انتخاب شد: دایره‌ها را لمس کنید تا جابه‌جا شوند':'';drawPrim.rq&&drawPrim.rq();
 }
 $('drd').onclick=()=>{if(DR.sel==null)return;DR.items.splice(DR.sel,1);DR.sel=null;DR.grab=0;saveState();drawPrim.rq&&drawPrim.rq()};
@@ -1559,6 +1578,7 @@ function openSettings(){
 <label class="row"><span class="mut" style="flex:1">خطوط Bid و Ask (MT5)</span><input type="checkbox" id="s_ba"${c.ba===0?'':' checked'}></label>
 <label class="row"><span class="mut" style="flex:1">صدای هشدار</span><input type="checkbox" id="s_snd"${c.snd===0?'':' checked'}></label>
 <label class="row"><span class="mut" style="flex:1">منوی دایره‌ای (لمس طولانی روی چارت)</span><input type="checkbox" id="s_ring"${c.ring===0?'':' checked'}></label>
+<label class="row"><span class="mut" style="flex:1">سرعت باز شدن دایره (لمس)</span><select id="s_ringd"><option value="170"${c.ringd==170?' selected':''}>خیلی سریع</option><option value="230"${(!c.ringd||c.ringd==230)?' selected':''}>سریع</option><option value="330"${c.ringd==330?' selected':''}>متوسط</option><option value="430"${c.ringd==430?' selected':''}>قدیمی (کند)</option></select></label>
 <label class="row"><span class="mut" style="flex:1">شمارش معکوس کندل (زیر قیمت، روی محور)</span><input type="checkbox" id="s_cd"${c.cd===0?'':' checked'}></label>
 <label class="row"><span class="mut" style="flex:1">کشیدن مستقیم خطوط SL/TP روی چارت</span><input type="checkbox" id="s_dl"${c.dl===0?'':' checked'}></label>
 <h4>ساعت</h4>
@@ -1571,7 +1591,7 @@ function openSettings(){
   const apply=()=>{try{localStorage.setItem('fx_set',JSON.stringify(SET))}catch(e){}
     if(SET.theme==='light'||SET.theme==='dark')document.documentElement.dataset.theme=SET.theme;else document.documentElement.removeAttribute('data-theme');
     theme();applyTZ();applyCT();SB.style.display=SET.badge===0?'none':'block'};
-  $('dok').onclick=()=>{SET.up=$('s_up').value;SET.dn=$('s_dn').value;SET.bd=$('s_bd').checked?1:0;SET.upb=$('s_upb').value;SET.dnb=$('s_dnb').value;SET.nload=+$('s_nl').value||3000;SET.sse=$('s_sse').checked?1:0;if(SET.sse===0)stopSSE();else if(MT5.ok&&!ES)startSSE();if(SET.nload!==NLOAD0)CC.clear();SET.grid=$('s_grid').checked?1:0;SET.badge=$('s_badge').checked?1:0;SET.theme=$('s_theme').value;SET.ct=$('s_ct').value;SET.log=$('s_log').checked?1:0;SET.tz=$('s_tz').value;SET.tzh=+$('s_tzh').value||0;SET.ba=$('s_ba').checked?1:0;SET.snd=$('s_snd').checked?1:0;SET.ring=$('s_ring').checked?1:0;SET.cd=$('s_cd').checked?1:0;SET.dl=$('s_dl').checked?1:0;apply();dl.style.display='none'};
+  $('dok').onclick=()=>{SET.up=$('s_up').value;SET.dn=$('s_dn').value;SET.bd=$('s_bd').checked?1:0;SET.upb=$('s_upb').value;SET.dnb=$('s_dnb').value;SET.nload=+$('s_nl').value||3000;SET.sse=$('s_sse').checked?1:0;if(SET.sse===0)stopSSE();else if(MT5.ok&&!ES)startSSE();if(SET.nload!==NLOAD0)CC.clear();SET.grid=$('s_grid').checked?1:0;SET.badge=$('s_badge').checked?1:0;SET.theme=$('s_theme').value;SET.ct=$('s_ct').value;SET.log=$('s_log').checked?1:0;SET.tz=$('s_tz').value;SET.tzh=+$('s_tzh').value||0;SET.ba=$('s_ba').checked?1:0;SET.snd=$('s_snd').checked?1:0;SET.ring=$('s_ring').checked?1:0;SET.ringd=+$('s_ringd').value||230;SET.cd=$('s_cd').checked?1:0;SET.dl=$('s_dl').checked?1:0;apply();dl.style.display='none'};
   const NLOAD0=SET.nload||3000;
   $('s_mt4').onclick=()=>{$('s_up').value='#66d600';$('s_dn').value='#ff4422';$('s_upb').value='#1a1a1a';$('s_dnb').value='#1a1a1a';$('s_bd').checked=true};
   $('s_auto').onclick=()=>openAuto();
@@ -1893,7 +1913,7 @@ let RING_T=0,ringOpen=false,ringT0=0;
   .rm.hot{background:var(--ac,#0a84ff);color:#fff;transform:scale(1.24);box-shadow:0 4px 16px rgba(0,0,0,.45)}
   .rhub{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;background:rgba(8,12,22,.94);border:1px solid rgba(255,255,255,.2);pointer-events:none;padding:4px;line-height:1.3;box-sizing:border-box;animation:rgin .2s ease-out backwards}
   .rhub b{font-size:11px}.rhub small{font-size:9.5px;opacity:.75;direction:ltr}
-  #rhint{position:fixed;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:3px solid var(--ac,#0a84ff);pointer-events:none;z-index:79;animation:rhin .33s linear forwards}
+  #rhint{position:fixed;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:3px solid var(--ac,#0a84ff);pointer-events:none;z-index:79;animation:rhin .2s linear forwards}
   @keyframes rmin{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
   @keyframes rgin{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
   @keyframes rhin{from{transform:scale(.25);opacity:.9}to{transform:scale(1);opacity:.12}}`;
@@ -1936,13 +1956,13 @@ let RING_T=0,ringOpen=false,ringT0=0;
     if(it)try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}
   }
   window.addEventListener('pointermove',e=>{if(ringOpen)hover(pick(e.clientX,e.clientY))},true);
-  window.addEventListener('pointerup',e=>{if(!ringOpen||Date.now()-ringT0<350)return;const it=pick(e.clientX,e.clientY);if(it){closeRing();try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}it.f();setTimeout(()=>window.restoreChartScroll&&restoreChartScroll(),250)}},true);
+  window.addEventListener('pointerup',e=>{if(!ringOpen||Date.now()-ringT0<220)return;const it=pick(e.clientX,e.clientY);if(it){closeRing();try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}it.f();setTimeout(()=>window.restoreChartScroll&&restoreChartScroll(),250)}},true);
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&ringOpen)closeRing()});
   const c=$('chart');let tm=null,th=null,sx=0,sy=0;
   const cancel=()=>{clearTimeout(tm);clearTimeout(th);tm=th=null;const h=$('rhint');if(h)h.remove()};
   c.addEventListener('pointerdown',e=>{cancel();if(SET.ring===0||!e.isPrimary||!/^(CANVAS|TD|TABLE|TR)$/.test(e.target.tagName))return;sx=e.clientX;sy=e.clientY;
-    th=setTimeout(()=>{th=null;if(window.__drag||DR.tool)return;const h=document.createElement('div');h.id='rhint';h.style.left=sx+'px';h.style.top=sy+'px';document.body.appendChild(h)},130);
-    tm=setTimeout(()=>{tm=null;const h=$('rhint');if(h)h.remove();if(!window.__drag)showRing(sx,sy)},430)},true);
+    th=setTimeout(()=>{th=null;if(window.__drag||DR.tool)return;const h=document.createElement('div');h.id='rhint';h.style.left=sx+'px';h.style.top=sy+'px';document.body.appendChild(h)},40);
+    tm=setTimeout(()=>{tm=null;const h=$('rhint');if(h)h.remove();if(!window.__drag)showRing(sx,sy)},SET.ringd||230)},true);
   c.addEventListener('pointermove',e=>{if((tm||th)&&Math.hypot(e.clientX-sx,e.clientY-sy)>10)cancel()},true);
   ['pointerup','pointercancel'].forEach(t=>c.addEventListener(t,cancel,true));
 })();
@@ -4090,7 +4110,7 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
 // ===================== [ماژول ۱۲: ابزارهای ترسیم شبیه MetaTrader 5 موبایل (v49)] =====================
 // پنل دسته‌بندی‌شده با آیکون، نوار شناور پایین چارت (لغو / نقطه بعدی / ویرایش شیء)، مگنت به OHLC،
 // ادامه‌ی ترسیم (Sticky)، ابزارهای جدید (مثلث، بیضی، نیم‌خط افقی، کمان فیبوناچی، شبکه گن، علامت خرید/فروش و ...)
-let M5={mag:true,sticky:false,cat:'lines',w:2,st:'solid',rec:[]};
+let M5={mag:true,sticky:true,cat:'lines',w:2,st:'solid',rec:[]};
 try{Object.assign(M5,JSON.parse(localStorage.getItem('fx_m5')||'{}'))}catch(e){}
 const m5save=()=>{try{localStorage.setItem('fx_m5',JSON.stringify({mag:M5.mag,sticky:M5.sticky,cat:M5.cat,w:M5.w,st:M5.st,rec:M5.rec}))}catch(e){}};
 // مگنت: نقطه‌ی لمس‌شده به نزدیک‌ترین O/H/L/C همان کندل می‌چسبد (حداکثر ۲۲ پیکسل)
@@ -4205,6 +4225,42 @@ function snapPr(t,pr){
     closePanel();m5Sync();m5Refresh();redraw();
   }
   window.m5Pick=m5Pick;
+// ===== نوار سریع خطوط (مثل MT4) + جابه‌جایی خط با کشیدن (v59) =====
+(function(){
+  try{if(!localStorage.getItem('fx_qs')){localStorage.setItem('fx_qs','1');M5.sticky=true;m5save()}}catch(e){}
+  const st=document.createElement('style');st.textContent=`
+  #qls{position:fixed;left:6px;top:96px;z-index:60;display:flex;flex-direction:column;gap:5px;padding:5px;border-radius:14px;background:var(--pn,rgba(20,26,40,.88));border:1px solid var(--bd,#444);box-shadow:0 4px 18px rgba(0,0,0,.35);touch-action:manipulation}
+  #qls button{width:42px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;font-size:17px;border-radius:11px}
+  #qls button.on{background:var(--ac,#0a84ff);color:#fff;border-color:var(--ac,#0a84ff)}
+  #qls button.tg{height:30px;font-size:14px}
+  #qls svg{width:24px;height:24px}`;document.head.appendChild(st);
+  const q=document.createElement('div');q.id='qls';
+  const T=[['hline','M3 16H29'],['vline','M16 3V29'],['trend','M6 25L26 7'],['ray','M6 25L29 6']];
+  q.innerHTML='<button data-q="cur" title="حرکت چارت / انتخاب">✋</button>'+T.map(([k,d])=>`<button data-q="${k}" title="${TOOLS[k].n}"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="${d}"/></svg></button>`).join('')+'<button class="tg" data-q="stk" title="ادامه‌ی ترسیم">⟳</button><button class="tg" data-q="mag" title="مگنت">🧲</button><button class="tg" data-q="del" title="حذف خط انتخاب‌شده">🗑</button>';
+  document.body.appendChild(q);
+  const sync=()=>{q.querySelectorAll('button').forEach(b=>{const k=b.dataset.q;b.classList.toggle('on',k==='cur'?!DR.tool:k==='stk'?!!M5.sticky:k==='mag'?!!M5.mag:DR.tool===k)});q.querySelector('[data-q=del]').style.opacity=DR.items[DR.sel]?1:.35};
+  q.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.q;
+    if(k==='cur')$('m5_cur')?$('m5_cur').click():(DR.tool=null,DR.pend=null);
+    else if(k==='stk'){M5.sticky=!M5.sticky;m5save();flash(M5.sticky?'ادامه‌ی ترسیم روشن (ابزار فعال می‌ماند)':'بعد از هر خط ابزار قطع می‌شود')}
+    else if(k==='mag'){M5.mag=!M5.mag;m5save();flash(M5.mag?'مگنت روشن':'مگنت خاموش')}
+    else if(k==='del'){if(DR.items[DR.sel]){DR.items.splice(DR.sel,1);DR.sel=null;DR.grab=0;saveState();drawPrim.rq&&drawPrim.rq()}else flash('اول یک خط را انتخاب کنید')}
+    else{DR.tool===k?(DR.tool=null,DR.pend=null):window.m5Pick(k)}
+    window.m5Sync&&m5Sync();sync()};
+  setInterval(sync,500);sync();
+  // کشیدن بدنه‌ی خط انتخاب‌شده با انگشت (افقی: فقط بالا/پایین، عمودی: فقط چپ/راست)
+  const ce=$('chart');let g0=null;
+  ce.addEventListener('touchstart',e=>{g0=null;if(DR.tool||DR.lock||DR.hide||e.touches.length!==1)return;const s=DR.items[DR.sel];if(!s)return;
+    const r=ce.getBoundingClientRect(),x=e.touches[0].clientX-r.left,y=e.touches[0].clientY-r.top,gg=geo(s,chart.timeScale().width(),ce.clientHeight);
+    if(!gg||gg.P.some(p=>Math.hypot(x-p[0],y-p[1])<34))return;
+    if(dist(s,x,y)<30){g0={x,y,tm:chart.timeScale().coordinateToTime(x),pr:candles.coordinateToPrice(y),o:JSON.parse(JSON.stringify(s))};chart.applyOptions({handleScroll:false,handleScale:false});e.stopPropagation()}},{passive:false,capture:true});
+  ce.addEventListener('touchmove',e=>{if(!g0||e.touches.length!==1)return;const s=DR.items[DR.sel];if(!s)return;
+    const r=ce.getBoundingClientRect(),x=e.touches[0].clientX-r.left,y=e.touches[0].clientY-r.top,pr=candles.coordinateToPrice(y),tm=chart.timeScale().coordinateToTime(x);
+    const dp=pr!=null&&g0.pr!=null?pr-g0.pr:0,dt=tm!=null&&g0.tm!=null?tm-g0.tm:0;
+    [1,2,3].forEach(i=>{if(g0.o['t'+i]==null)return;if(s.k!=='vline')s['p'+i]=g0.o['p'+i]+dp;if(s.k!=='hline')s['t'+i]=g0.o['t'+i]+dt});
+    drawPrim.rq&&drawPrim.rq();e.preventDefault();e.stopPropagation()},{passive:false,capture:true});
+  const end=()=>{if(g0){g0=null;chart.applyOptions({handleScroll:true,handleScale:true});saveState()}};
+  ce.addEventListener('touchend',end,{capture:true});ce.addEventListener('touchcancel',end,{capture:true});
+})();
   function m5Build(){
     const dr=$('dr');if(!dr||$('m5panel'))return;
     const pn=document.createElement('div');pn.id='m5panel';
