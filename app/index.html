@@ -173,6 +173,8 @@ input[type=file]{display:none}
 <div id="sym"></div><div id="tpg"></div><div id="acc"></div><div id="acd"></div><div id="toast"></div>
 <div id="dlg"></div>
 <div id="errb" onclick="this.style.display='none'" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:99;background:#7f1d1d;color:#fff;font:12px monospace;padding:8px 36px 8px 8px;direction:ltr;max-height:30vh;overflow:auto"></div>
+<script>window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v69): '+m};
+addEventListener('error',e=>{if(e.message)showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>showErr(String(e.reason&&e.reason.message||e.reason)));</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
@@ -1077,7 +1079,7 @@ function openObjList(){
   $('dlock').onclick=e=>{DR.lock=!DR.lock;e.target.textContent=DR.lock?'🔒 قفل است':'🔓 قفل';e.target.classList.toggle('on',!!DR.lock)};
   $('dhide').onclick=e=>{DR.hide=!DR.hide;e.target.textContent=DR.hide?'🙈 پنهان':'👁 مخفی';e.target.classList.toggle('on',!!DR.hide);drawPrim.rq&&drawPrim.rq()};
   $('dru').onclick=()=>{DR.pend?DR.pend=null:DR.items.pop();DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
-  $('drx').onclick=()=>{DR.items=[];DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
+  $('drx').onclick=()=>{if(!DR.items.length||!confirm('همه '+DR.items.length+' رسم این نماد پاک شود؟'))return;DR.items=[];DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
 })();
 // ذخیره و ویرایش
 const px=t=>chart.timeScale().timeToCoordinate(nearT(t)),py=p=>candles.priceToCoordinate(p);
@@ -1339,7 +1341,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v64'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v69'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -5628,11 +5630,11 @@ function snapPr(t,pr){
       if(!want){GT=D.map(b=>b.time);ensureFut(0);buildMtf();box.innerHTML='';return}
       const st=stepOf();let n=0;if(A.on)n=Math.max(n,300);if(M.on&&st<=M.tf)n=Math.max(n,Math.min(900,Math.ceil(26*M.tf/st)+3));
       GT=D.map(b=>b.time);const last=GT.length?GT[GT.length-1]:0;for(let i=1;i<=n;i++)GT.push(last+i*st);
-      ensureFut(n);buildMtf();
+      ensureFut(n);try{buildMtf()}catch(e){TW=[];window.showErr&&showErr('ابر MTF: '+e.message)}
     }
     drawLines();
   }
-  uiEvery(()=>{try{tick()}catch(e){console.error('overlay',e)}},500);
+  uiEvery(()=>{try{tick()}catch(e){console.error('overlay',e);window.showErr&&showErr('خطوط رویداد: '+e.message)}},500);
   try{chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{lastDraw='';try{drawLines()}catch(e){}})}catch(e){}
   // ---------------- صفحه‌ی تنظیمات ----------------
   const root=document.createElement('div');root.id='m63';root.style.display='none';document.body.appendChild(root);

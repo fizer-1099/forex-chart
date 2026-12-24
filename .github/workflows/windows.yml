@@ -40,4 +40,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest-windows --yes --cleanup-tag || true
-          gh release create latest-windows desktop/dist/ForexChart-Windows.exe --title "Latest Windows app" --notes "Auto build ${{ github.sha }}"
+          gh release create latest-windows desktop/dist/ForexChart-Windows.exe --title "Latest Windows app v$(node -p 'require("./package.json").version')" --notes "Auto build ${{ github.sha }}"
