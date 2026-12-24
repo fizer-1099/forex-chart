@@ -355,10 +355,11 @@ function closePos(price,why){
   trades.push({side:p.side,entry:p.entry,exit:price,pips:+pips.toFixed(1),pnl:+(pips*PV*p.lots).toFixed(2),xt:base[rp.i].time,why});
   save();rp.pos=null;$('rclose').disabled=true;
 }
-function checkPos(b){fillPend(b);trailTick(b.close);
+function checkPos(b){fillPend(b);
   const p=rp.pos;if(!p)return;
   if(p.side==='B'){if(b.low<=p.sl)closePos(p.sl,'SL');else if(p.tp&&b.high>=p.tp)closePos(p.tp,'TP')}
   else{if(b.high>=p.sl)closePos(p.sl,'SL');else if(p.tp&&b.low<=p.tp)closePos(p.tp,'TP')}
+  if(rp.pos)trailTick(b.close);
 }
 $('rbuy').onclick=()=>open('B');$('rsell').onclick=()=>open('S');
 $('rclose').onclick=()=>{closePos(base[rp.i].close,'MAN');status()};
@@ -382,7 +383,7 @@ $('jclr').onclick=()=>{trades=[];save();renderJ();if(rp.on)status()};
 // ریسک
 function calcRisk(){
   const b=+$('bal').value,r=+$('rkp').value,s=+$('rks').value;
-  const usd=b*r/100,lots=s>0?usd/(s*PV):0;
+  const usd=b*r/100,lots=s>0?Math.floor(usd/(s*PV)*100+1e-6)/100:0;
   $('rkout').textContent=`ریسک: ${usd.toFixed(2)}$ → حجم: ${lots.toFixed(2)} لات`;return lots;
 }
 ['bal','rkp','rks'].forEach(i=>$(i).oninput=calcRisk);
@@ -1151,7 +1152,7 @@ function drawAlerts(){AL.forEach(l=>{try{candles.removePriceLine(l)}catch(e){}})
 function addAlert(pr){pr=+pr;if(!(pr>0))return;try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission()}catch(e){}const _a={id:Date.now(),price:pr,on:true};ALERTS.push(_a);srvAlert(_a);saveState();drawAlerts();listAlerts()}
 function listAlerts(){const l=$('all');if(!l)return;l.innerHTML='';ALERTS.forEach(a=>{const r=document.createElement('div');r.className='row';r.innerHTML=`<span dir="ltr">🔔 ${a.price.toFixed(DEC)}</span><span class="mut">${a.on?'فعال':'اجراشده'}</span>`;const d=document.createElement('button');d.textContent='حذف';d.onclick=()=>{srvDel(a);tgDel(a);ALERTS=ALERTS.filter(z=>z!==a);saveState();drawAlerts();listAlerts()};r.appendChild(d);l.appendChild(r)})}
 function fire(a){a.on=false;saveState();drawAlerts();listAlerts();const m='🔔 '+SYM+' → '+a.price.toFixed(DEC),t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',7000);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}try{if(window.Notification&&Notification.permission==='granted')new Notification(m)}catch(e){}}
-function checkAlerts(p0,p1){if(p0==null||p1==null)return;ALERTS.slice().forEach(a=>{if(a.on&&((p0<=a.price&&p1>=a.price)||(p0>=a.price&&p1<=a.price)))fire(a)})}
+function checkAlerts(p0,p1){if(p0==null||p1==null)return;ALERTS.slice().forEach(a=>{if(a.on&&!(a.until>Date.now())&&((p0<=a.price&&p1>=a.price)||(p0>=a.price&&p1<=a.price)))fire(a)})}
 (()=>{const p=$('al');p.innerHTML='<div class="row"><input id="alp" type="number" step="any" placeholder="قیمت" style="width:110px"><button id="ala">+ هشدار</button><button id="alb">آخرین قیمت</button><button id="alc">از نشانگر</button></div><div id="all"></div><div class="mut">هشدار هنگام Replay و هنگام به‌روزرسانی دیتا (نسخه API) بررسی می‌شود. هشدارها و ترسیم‌ها برای هر نماد جدا ذخیره می‌شوند.</div>';
   $('ala').onclick=()=>{addAlert($('alp').value);$('alp').value=''};
   $('alb').onclick=()=>{if(D.length)$('alp').value=D[D.length-1].close.toFixed(DEC)};
@@ -1712,13 +1713,13 @@ function startSSE(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&MT5.ok&&!sseAlive())startSSE()});
 function startMtPoll(){
-  clearInterval(MTT);let n=0;startSSE();
+  clearInterval(MTT);let n=0,busy=false;startSSE();
   MTT=setInterval(async()=>{
-    if(!MT5.ok||sseAlive())return;
-    try{
+    if(!MT5.ok||sseAlive()||busy)return;
+    busy=true;try{
       const sym0=SYM,seq0=LOADSEQ,tk=await mt('/api/tick?symbol='+encodeURIComponent(MT5S(SYM)));if(sym0!==SYM||seq0!==LOADSEQ)return;onTick(tk);
       if(n++%2===0)onPos(await mt('/api/positions'));
-    }catch(e){}
+    }catch(e){}finally{busy=false}
   },1500);
 }
 function syncLpos(){
@@ -1735,7 +1736,7 @@ function syncLpos(){
   const sig=MT5.pos.map(x=>x.ticket+':'+x.sl+':'+x.tp).join()+'|'+MT5.orders.map(o=>o.ticket+':'+o.price).join();
   if(sig!==MTSIG){MTSIG=sig;drawPend();if($('trd').style.display==='block')buildTrade()}
 }
-async function liveModify(){const p=LPOS;if(!p||!p.sl)return;try{await mt('/api/modify',{ticket:p.ticket,sl:p.sl,tp:p.tp||0});p._s=p.sl;p._t=p.tp||0;flash('SL/TP به‌روز شد')}catch(e){flash('خطا: '+e.message)}}
+async function liveModify(){const p=LPOS;if(!p||!p.sl)return;try{await mt('/api/modify',{ticket:p.ticket,sl:p.sl,tp:p.tp||0});p._s=p.sl;p._t=p.tp||0;flash('SL/TP به‌روز شد')}catch(e){p.sl=p._s||null;p.tp=p._t||null;flash('خطا: '+e.message)}}
 async function liveClose(){const p=LPOS;if(!p)return;if(!confirm('بستن معامله #'+p.ticket+'؟'))return;try{await mt('/api/close',{ticket:p.ticket});flash('معامله بسته شد')}catch(e){flash('خطا: '+e.message)}}
 let ORDBUSY=false;
 async function liveOrder(side,type){
@@ -1747,8 +1748,8 @@ async function liveOrder(side,type){
   if(!checkOrder(side,e,sl,tp))return;
   const txt=`${MT5.acc.demo?'DEMO':'⚠ حساب واقعی'}\n${OTN[type]} ${side==='B'?'BUY':'SELL'} ${d.lots} لات ${SYM}\nقیمت ${e.toFixed(DEC)}  SL ${sl.toFixed(DEC)}  TP ${tp!=null?tp.toFixed(DEC):'-'}${newsWarn(SYM)}\nارسال شود؟`;
   if(!confirm(txt))return;
-  ORDBUSY=true;const cid='o'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-  try{const r=await mt('/api/order',{symbol:MT5S(SYM),side,type,lots:d.lots,price:pend?d.entry:0,sl,tp,cid},45000);flash('✓ '+(r.comment||'انجام شد')+' #'+r.ticket);DRAFT=null;NEWT=false;MTSIG='';syncLpos();buildTrade();closeTP()}
+  ORDBUSY=true;const ck=[side,type,d.lots,SYM,pend?d.entry:0].join();if(!window.LASTCID||LASTCID.k!==ck)window.LASTCID={k:ck,id:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};const cid=LASTCID.id;
+  try{const r=await mt('/api/order',{symbol:MT5S(SYM),side,type,lots:d.lots,price:pend?d.entry:0,sl,tp,cid},45000);window.LASTCID=null;flash((r.duplicate?'سفارش قبلاً ثبت شده بود':'✓ '+(r.comment||'انجام شد'))+' #'+r.ticket);DRAFT=null;NEWT=false;MTSIG='';syncLpos();buildTrade();closeTP()}
   catch(er){
     if(er.name==='AbortError'){const m='پاسخی از پل نیامد؛ نتیجه‌ی سفارش نامشخص است. قبل از ارسال دوباره، پوزیشن‌ها را بررسی کنید.';msg(m);alert(m)}
     else{msg(hintErr(er.message));alert('سفارش انجام نشد:\n'+hintErr(er.message))}
@@ -1820,8 +1821,9 @@ async function halfClose(){
   if(p.live){if(!confirm('بستن '+h+' لات؟'))return;try{await mt('/api/close',{ticket:p.ticket,volume:h});flash('نیمی از حجم بسته شد')}catch(e){flash(e.message)}}
   else{const pr=base[rp.i].close,d=p.side==='B'?1:-1,pips=(pr-p.entry)*d/pip();trades.push({side:p.side,entry:p.entry,exit:pr,pips:+pips.toFixed(1),pnl:+(pips*PV*h).toFixed(2),xt:base[rp.i].time,why:'½'});save();p.lots=+(p.lots-h).toFixed(2);status();buildTrade()}
 }
+async function closeEach(L){let n=0,err='';for(const [u,x] of L){try{await mt(u,{ticket:x.ticket})}catch(e){n++;err=e.message}}if(n)throw new Error(n+' مورد ناموفق: '+err)}
 async function closeAll(){
-  if(!rp.on&&MT5.ok){if(!confirm('همه معامله‌ها بسته و سفارش‌های پندینگ لغو شوند؟'))return;try{for(const x of MT5.pos)await mt('/api/close',{ticket:x.ticket});for(const o of MT5.orders)await mt('/api/cancel',{ticket:o.ticket});MTSIG='';flash('همه بسته شد')}catch(e){flash(e.message)}}
+  if(!rp.on&&MT5.ok){if(!confirm('همه معامله‌ها بسته و سفارش‌های پندینگ لغو شوند؟'))return;try{await closeEach([...MT5.pos.map(x=>['/api/close',x]),...MT5.orders.map(o=>['/api/cancel',o])]);MTSIG='';flash('همه بسته شد')}catch(e){flash(e.message)}}
   else{if(rp.pos)closePos(base[rp.i].close,'ALL');PEND=[];drawPend();status();buildTrade()}
 }
 function trLabels(){const t='تریلینگ: '+(TRAIL?(lpos()?'سرور ✓':'روشن'):'خاموش');['ttr','pb_tr'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=t})}
@@ -1907,7 +1909,7 @@ $('jtb').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;const t
 function beep(){if(SET.snd===0)return;try{const c=new(window.AudioContext||window.webkitAudioContext)();[0,.25,.5].forEach(s=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(c.destination);o.start(c.currentTime+s);o.stop(c.currentTime+s+.15)})}catch(e){}}
 function fire(a){
   const m='🔔 '+SYM+' → '+a.price.toFixed(DEC),t=$('toast');
-  a.on=false;if(a.rep)setTimeout(()=>{a.on=true;saveState();drawAlerts();listAlerts()},60000);
+  if(a.rep)a.until=Date.now()+60000;else a.on=false;
   saveState();drawAlerts();listAlerts();t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',7000);
   try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}beep();
   try{if(window.Notification&&Notification.permission==='granted')new Notification(m)}catch(e){}
@@ -2174,7 +2176,7 @@ function bulkSheet(){
   sheet(ops.map((o,i)=>`<button class="tl" data-b="${i}">${o[0]}</button>`).join(''),s=>s.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.b,L=i<3?ops[i][1]():MT5.orders;if(!L.length){flash('موردی وجود ندارد');return}
     if(!confirm(ops[i][0]+' ('+L.length+' مورد)؟'))return;
-    act(async()=>{for(const x of L)await mt(i<3?'/api/close':'/api/cancel',{ticket:x.ticket})},'انجام شد')}));
+    act(()=>closeEach(L.map(x=>[i<3?'/api/close':'/api/cancel',x])),'انجام شد')}));
 }
 // ---- لیست قیمت‌ها ----
 let WT=null;
@@ -2943,7 +2945,7 @@ function enhanceTradeAndToolbar38() {
         localStorage.setItem('fx_abel', String(AUTO_BE_LOCK));
       } catch(_){}
       const p = (typeof curPos === 'function') ? curPos() : null;
-      if (p && p.live && p.sl && typeof MT5 !== 'undefined' && MT5.ok) {
+      if (p && p.live && p.sl && typeof MT5 !== 'undefined' && MT5.ok && (AUTO_BE_PIPS > 0 || (MT5.trails || []).some(t => t.ticket === p.ticket))) {
         try {
           const dist = Math.max(Math.abs(p.entry - p.sl), (+($('slp') && $('slp').value) || 20) * PIP);
           await mt('/api/trail', { ticket: p.ticket, dist, step: PIP, be_pips: AUTO_BE_PIPS, be_lock_pips: AUTO_BE_LOCK });
@@ -5425,7 +5427,7 @@ function snapPr(t,pr){
     if(!l.length){flash('معامله‌ای برای بستن نیست');return}
     const tot=l.reduce((s,p)=>s+(+p.profit||0),0);
     if(!confirm('بستن '+l.length+' معامله'+(mode==='win'?' سودده':mode==='loss'?' ضررده':'')+' (مجموع '+sg(tot)+')؟'))return;
-    try{const r=await mt('/api/close_bulk',{mode:mode==='win'?'winners':mode==='loss'?'losers':'all',pct:1,symbol:''});const nc=(r.closed||[]).length,nf=(r.failed||[]).length;flash(nf?'بسته شد: '+nc+' · ناموفق: '+nf+' ('+r.failed[0].error+')':nc+' معامله بسته شد')}catch(e){flash(e.message)}
+    try{if(mode!=='win'&&mode!=='loss'){await closeEach(l.map(x=>['/api/close',x]));flash(l.length+' معامله بسته شد');return}const r=await mt('/api/close_bulk',{mode:mode==='win'?'winners':mode==='loss'?'losers':'all',pct:1,symbol:''});const nc=(r.closed||[]).length,nf=(r.failed||[]).length;flash(nf?'بسته شد: '+nc+' · ناموفق: '+nf+' ('+r.failed[0].error+')':nc+' معامله بسته شد')}catch(e){flash(e.message)}
   }
   async function loadHist(){
     S.histBusy=true;draw();

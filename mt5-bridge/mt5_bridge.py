@@ -1438,6 +1438,16 @@ def trail_step():
                 continue
             for r in rules:
                 p = ps.get(r["ticket"])
+                if p is None and r.get("sig"):  # MT4 بعد از بستن بخشی، تیکت جدید می‌دهد
+                    used = {x["ticket"] for x in rules}
+                    p = next((q for q in ps.values() if q["ticket"] not in used
+                              and [q["symbol"], q["side"], q["price"], q.get("time")] == r["sig"]), None)
+                    if p:
+                        with trlock:
+                            r["ticket"] = p["ticket"]
+                            _save("trails.json", TRAILS)
+                if p:
+                    r["sig"] = [p["symbol"], p["side"], p["price"], p.get("time")]
                 if p is None:
                     r["miss"] = r.get("miss", 0) + 1
                     if r["miss"] < 4:  # چند ثانیه صبر؛ خالی آمدن لحظه‌ای لیست نباید قانون تریلینگ را پاک کند
@@ -2436,6 +2446,8 @@ def _auto_open(b, sym, tfk, name, level, row):
         lots = a["equity"] * t["risk_pct"] / 100 / (sl_pips * pv)
     else:
         lots = t["lot"]
+    if t["lot_mode"] == "risk" and lots < info["volume_min"]:
+        return f"حجم مجاز با این ریسک ({lots:.3f}) از حداقل بروکر کمتر است"
     lots = _lots_ok(lots, info)
     if lots <= 0:
         return "حجم نامعتبر"
@@ -2452,7 +2464,13 @@ def _auto_open(b, sym, tfk, name, level, row):
     dg = info["digits"]
     sl = round(price - d * sl_dist, dg)
     tp = round(price + d * tp_dist, dg) if tp_dist > 0 else 0
-    r = b.order(sym, side, "mkt", lots, price, sl, tp)
+    try:
+        r = b.order(sym, side, "mkt", lots, price, sl, tp)
+    except BErr as e:
+        if e.code == 504:  # نتیجه نامشخص است؛ دوباره وارد نشود
+            AUTO_LAST[key] = hist + [now]
+            _save("auto_last.json", AUTO_LAST)
+        raise
     AUTO_LAST[key] = hist + [now]
     _save("auto_last.json", AUTO_LAST)
     AUTOTAG[(b.name.lower(), r["ticket"])] = f"لمس {name} در {EMA_TFL[tfk]}"
