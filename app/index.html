@@ -690,9 +690,10 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
       const now=same?side:Math.sign(z);if(cr&&side&&now!==side)mk.push({time:b.time,position:now>0?'belowBar':'aboveBar',shape:now>0?'arrowUp':'arrowDown',color:now>0?'#16a34a':'#dc2626'});
       side=now;was=same})}
     const out=[mk.length?ser(g,'m',true):[]];L.forEach((n,j)=>out.push(ser(j,'h',n&&on('sh',0)),ser(j,'l',n&&on('sl',0))));
-    L.forEach((n,j)=>out.push(ser(j,'m',n&&on('mid',0))));out.markers=mk;return out};
-  add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',mkr:1,f:[['a','دوره ۱ (۰ = خاموش)',9],['b','دوره ۲ (۰ = خاموش)',26],['c','دوره ۳ (۰ = خاموش)',52],['bx','باکس‌ها و خط عمودی (۱/۰)',1],['fw','باکس جلو: ۰=خاموش ، ۱ ، ۲ ، ۳',2],['arr','فلش سقف و کف (۱/۰)',1],['dot','اندازه نقطه میانی (۰=خاموش)',4],['dist','عدد فاصله باکس‌ها (۱/۰)',1],['sh','خط سقف (۱/۰)',0],['sl','خط کف (۱/۰)',0],['mid','خط کیجن/تنکن (۱/۰)',0],['cross','فلش کراس (۱/۰)',1],['eq','علامت برابری = (۱/۰)',1],['x','کراس: ۰=۹/۲۶ ، ۱=۲۶/۵۲',0]],
-    st:[['محل علامت‌ها','rgba(0,0,0,0)',1],['H9','#ff0000',1],['L9','#ff0000',1],['H26','#1e90ff',1],['L26','#1e90ff',1],['H52','#9400d3',2],['L52','#9400d3',2],['M9','#dc2626',2],['M26','#2563eb',2],['M52','#7c3aed',2]]},hl2);
+    L.forEach((n,j)=>out.push(ser(j,'m',n&&on(['tkl','kjl','m52'][j],j<2?1:0))));out.markers=mk;
+    if(on('strip',1))out.strip=d.map((b,i)=>{if(!M[f][i]||!M[g][i])return{time:b.time};const z=M[f][i].m-M[g][i].m;return{time:b.time,value:1,color:Math.abs(z)<PIP/10?'#eab308':z>0?'#2563eb':'#dc2626'}});return out};
+  add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',mkr:1,f:[['a','دوره ۱ (۰ = خاموش)',9],['b','دوره ۲ (۰ = خاموش)',26],['c','دوره ۳ (۰ = خاموش)',52],['bx','باکس‌ها و خط عمودی',1,'chk'],['fw','باکس جلو: ۰=خاموش ، ۱ ، ۲ ، ۳',2],['arr','فلش سقف و کف',1,'chk'],['dot','اندازه نقطه میانی (۰=خاموش)',4],['dist','عدد فاصله باکس‌ها',1,'chk'],['sh','خط سقف',0,'chk'],['sl','خط کف',0,'chk'],['tkl','خط تنکن‌سن (دوره ۱)',1,'chk'],['kjl','خط کیجن‌سن (دوره ۲)',1,'chk'],['m52','خط میانی دوره ۳',0,'chk'],['strip','نوار کراس پایین چارت (آبی/قرمز/زرد)',1,'chk'],['cross','فلش کراس',1,'chk'],['eq','علامت برابری =',1,'chk'],['x','کراس: ۰=۹/۲۶ ، ۱=۲۶/۵۲',0]],
+    st:[['محل علامت‌ها','rgba(0,0,0,0)',1],['H9','#ff0000',1],['L9','#ff0000',1],['H26','#1e90ff',1],['L26','#1e90ff',1],['H52','#9400d3',2],['L52','#9400d3',2],['Tenkan','#dc2626',2],['Kijun','#2563eb',2],['M52','#7c3aed',2]]},hl2);
   const PV={};
   function apv2(d,p){const out=Array.from({length:21},()=>[]);if(!d.length||d[1]&&d[1].time-d[0].time>=86400)return out;
     const key=MT5.pf+'|'+SYM,day=t=>Math.floor(t/86400),today=day(d[d.length-1].time);
@@ -701,10 +702,10 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
     [t=>day(t),t=>Math.floor((day(t)+4)/7),t=>{const x=new Date(t*1000);return x.getUTCFullYear()*12+x.getUTCMonth()}].forEach((K,g)=>{
       if(!+p[['d','w','m'][g]])return;const now=K(d[d.length-1].time),old=c.d1.filter(b=>K(b.time)<now);if(!old.length)return;
       const pk=K(old[old.length-1].time),q=old.filter(b=>K(b.time)===pk),h=Math.max(...q.map(b=>b.high)),l=Math.min(...q.map(b=>b.low)),P=(h+l+q[q.length-1].close)/3,r=h-l;
-      const v=[P,2*P-l,2*P-h,P+r,P-r,h+2*(P-l),l-2*(h-P)],n=1+2*Math.max(0,Math.min(3,+p.n));
+      const m=+p.meth||0,C=q[q.length-1].close,v=m===1?[P,P+.382*r,P-.382*r,P+.618*r,P-.618*r,P+r,P-r]:m===2?[P,C+r*1.1/12,C-r*1.1/12,C+r*1.1/6,C-r*1.1/6,C+r*1.1/4,C-r*1.1/4]:[P,2*P-l,2*P-h,P+r,P-r,h+2*(P-l),l-2*(h-P)],n=1+2*Math.max(0,Math.min(3,+p.n));
       d.forEach(b=>{if(day(b.time)===today)for(let k=0;k<n;k++)out[g*7+k].push({time:b.time,value:v[k]})})});
     return out}
-  add('apivot',{s:'Pivot D/W/M',n:'Auto Pivot (امروز: روزانه، هفتگی، ماهانه)',f:[['d','روزانه (۱/۰)',1],['w','هفتگی (۱/۰)',1],['m','ماهانه (۱/۰)',1],['n','تعداد سطوح R/S (۰ تا ۳)',2]],
+  add('apivot',{s:'Pivot D/W/M',n:'Auto Pivot (امروز: روزانه، هفتگی، ماهانه)',f:[['d','روزانه',1,'chk'],['w','هفتگی',1,'chk'],['m','ماهانه',1,'chk'],['n','تعداد سطوح R/S (۰ تا ۳)',2],['meth','روش: ۰=کلاسیک ، ۱=فیبوناچی ، ۲=کاماریلا',0],['lab','برچسب و قیمت کنار خطوط',1,'chk']],
     st:['D','W','M'].flatMap((t,g)=>['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[t+' '+x,['#eab308','#2563eb','#a855f7'][g],i?1:2]))},apv2);
 })();
 // ===== دکمه‌ی برگشت گوشی: اول پنجره‌ی باز را می‌بندد؛ خروج فقط با دو بار فشردن (v59) =====
@@ -804,6 +805,7 @@ function ensureInst(id){
     try{r=CALC[n](D,c.p)}catch(e){console.error('اندیکاتور',n,e);return}
     x.ser.forEach((s,i)=>{let dt=r[i]||[];if(df.hist&&df.hist[i])dt=histData(df.hc||'dir',dt,c.st[i][0]);s.setData(dt)});
     if(df.mkr&&x.ser[0]&&x.ser[0].setMarkers)x.ser[0].setMarkers(r.markers||[]);
+    if(r.strip||x.strip){if(!x.strip){x.strip=chart.addHistogramSeries({priceScaleId:'xs',priceLineVisible:false,lastValueVisible:false,visible:!c.hid});chart.priceScale('xs').applyOptions({scaleMargins:{top:.955,bottom:0},visible:false});x.ser.push(x.strip)}x.strip.setData(r.strip||[])}
     if(x.cloud){x.cloud.d=r[5];x.cloud.rq&&x.cloud.rq()}
     if(x.base)x.base.setData(D.map(b=>({time:b.time})));
   };
@@ -825,6 +827,7 @@ function ensureInst(id){
     const x=IND[n]={ser,ch,el:pn&&pn.el,pn,base:bs};
     if(n.split('#')[0]==='ichi'&&c.p.fill){x.cloud=new Cloud();ser[2].attachPrimitive(x.cloud)}
     if(c.hid)ser.forEach(s=>s.applyOptions({visible:false}));
+    if(bn==='apivot')ser.forEach((v,i)=>{if(c.st[i][2]===undefined)c.st[i][2]=i%7?2:0;const lb=+(c.p.lab??1);v.applyOptions({autoscaleInfoProvider:()=>null,lineStyle:c.st[i][2],lastValueVisible:!!lb,title:lb?df.st[i][0]:''})});
     calcInd(n);
     if(pn){renderLg(pn);const r=chart.timeScale().getVisibleLogicalRange();if(r)ch.timeScale().setVisibleLogicalRange(r)}
   };
@@ -852,7 +855,7 @@ function ensureInst(id){
     h+=`<div class="mut" style="padding:2px 2px 8px">${esc(df.d||'')}${df.vol?' · نیازمند حجم تیکی (MT4/MT5)':''}</div>`;
     if(df.f.length)h+='<h4>پارامترها</h4>';
     df.f.forEach(([k,l,d,t])=>{const v=c.p[k];
-      h+=`<label class="row"><span class="mut" style="flex:1">${l}</span>`+(t==='sel'?`<select data-k="${k}">${FLD(df,c,k).map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`:t==='chk'?`<input type="checkbox" data-k="${k}"${v?' checked':''}>`:`<input type="number" data-k="${k}" value="${v}" step="any">`)+'</label>'});
+      h+=`<label class="row"><span class="mut" style="flex:1">${l}</span>`+(t==='sel'?`<select data-k="${k}">${FLD(df,c,k).map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`:t==='chk'?`<input type="checkbox" data-k="${k}"${v?' checked':''}>`:`<input type="text" inputmode="decimal" data-k="${k}" value="${v}" step="any">`)+'</label>'});
     h+='<h4>سبک‌ها</h4>';
     df.st.forEach(([l],i)=>{const isH=df.hist&&df.hist[i],cur=c.st[i];
       h+=`<label class="row"><span class="mut" style="flex:1" dir="ltr">${esc(l)}</span><input type="color" data-c="${i}" value="${/^#[0-9a-f]{6}$/i.test(cur[0])?cur[0]:'#2563eb'}">`
@@ -863,7 +866,8 @@ function ensureInst(id){
     const close=()=>{dl.style.display='none'};
     $('dcl').onclick=()=>{close();if(isNew&&n.indexOf('#')>0){delete CFG[n];delete DEFS[n];delete CALC[n]}};
     $('dok').onclick=()=>{
-      dl.querySelectorAll('[data-k]').forEach(e=>{c.p[e.dataset.k]=e.type==='checkbox'?(e.checked?1:0):e.tagName==='SELECT'?e.value:(+e.value>0?+e.value:1)});
+      dl.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k;if(e.type==='checkbox'){c.p[k]=e.checked?1:0;return}if(e.tagName==='SELECT'){c.p[k]=e.value;return}
+        const t=e.value.replace(/[۰-۹٠-٩]/g,x=>x.charCodeAt(0)&15).replace('٫','.').trim(),v=+t,z=/^(ichihl|apivot)/.test(n)||(df.f.find(f=>f[0]===k)||[])[2]<=0;if(t!==''&&isFinite(v)&&(v>0||z))c.p[k]=v});
       dl.querySelectorAll('[data-c]').forEach(e=>c.st[e.dataset.c][0]=e.value);
       dl.querySelectorAll('[data-w]').forEach(e=>c.st[e.dataset.w][1]=+e.value);
       dl.querySelectorAll('[data-ls]').forEach(e=>c.st[e.dataset.ls][2]=+e.value);
@@ -5572,7 +5576,7 @@ function snapPr(t,pr){
   };
   function buildMtf(){
     const M=CFGO.mtf;
-    if(!M.on||!base.length||stepOf()>=M.tf||D.length<5){if(mS){mS.forEach(s=>{try{chart.removeSeries(s)}catch(e){}});mS=null;cloud=null}TW=[];return}
+    if(!M.on||!base.length||stepOf()>M.tf||D.length<5){if(mS){mS.forEach(s=>{try{chart.removeSeries(s)}catch(e){}});mS=null;cloud=null}TW=[];return}
     const I=mtfIchi(htBars(M.tf),M.tf);TW=I.tw;
     if(!mS){mS=['tk','kj','sa','sb'].map(()=>chart.addLineSeries({priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
       cloud=new Cloud();mS[3].attachPrimitive(cloud)}
@@ -5620,7 +5624,7 @@ function snapPr(t,pr){
     if(s2!==sig){
       sig=s2;lastDraw='';
       if(!want){GT=D.map(b=>b.time);ensureFut(0);buildMtf();box.innerHTML='';return}
-      const st=stepOf();let n=0;if(A.on)n=Math.max(n,300);if(M.on&&st<M.tf)n=Math.max(n,Math.min(900,Math.ceil(26*M.tf/st)+3));
+      const st=stepOf();let n=0;if(A.on)n=Math.max(n,300);if(M.on&&st<=M.tf)n=Math.max(n,Math.min(900,Math.ceil(26*M.tf/st)+3));
       GT=D.map(b=>b.time);const last=GT.length?GT[GT.length-1]:0;for(let i=1;i<=n;i++)GT.push(last+i*st);
       ensureFut(n);buildMtf();
     }
@@ -5647,12 +5651,12 @@ function snapPr(t,pr){
       const now=Math.floor(Date.now()/1000),nx=window.astroEvents(now,now+75*86400).slice(0,8);
       h+='<h4 style="margin:14px 2px 6px">رویدادهای پیش رو (وقت ایران)</h4>'+nx.map(e=>{const k=e.kind,ty=TYPES[(e.ecl&&(k==='new'||k==='full'))?(k==='new'?'eclS':'eclL'):k];return `<div class="m63e"><span>${e.emoji||ty[0]} ${e.name||ty[1]}</span><b dir="ltr">${fmtT(e.t)}</b></div>`}).join('');
     }else{
-      h+=`<label class="m63m"><input type="checkbox" id="m63a"${M.on?' checked':''}><span><b>نمایش ابر ایچیموکو تایم‌فریم بالاتر روی چارت</b><small>فقط روی چارت‌هایی که کوچک‌تر از تایم‌فریم منبع‌اند (مثلاً M5/M15 با منبع H1). ابر آینده (۲۶ کندل جلوتر) هم نشان داده می‌شود.</small></span></label>
+      h+=`<label class="m63m"><input type="checkbox" id="m63a"${M.on?' checked':''}><span><b>نمایش ابر ایچیموکو تایم‌فریم بالاتر روی چارت</b><small>فقط روی چارت‌هایی که کوچک‌تر یا برابر تایم‌فریم منبع‌اند (مثلاً M5/M15 با منبع H1). ابر آینده (۲۶ کندل جلوتر) هم نشان داده می‌شود.</small></span></label>
         <div class="m63r"><span class="mut" style="flex:1">تایم‌فریم منبع</span><select id="m63t">${[[3600,'H1 (یک ساعته)'],[14400,'H4'],[86400,'D1']].map(([v,t])=>`<option value="${v}"${M.tf===v?' selected':''}>${t}</option>`).join('')}</select></div>
         <label class="m63m"><input type="checkbox" id="m63f"${M.fill?' checked':''}><span>پر کردن ابر (سبز: صعودی، نارنجی: نزولی)</span></label>
         <div class="m63h"><span></span><span>نوع</span><span>رنگ</span><span>خط</span><span>ضخامت</span></div>`
         +row('mtf.lines.tk','تنکان‌سن (۹)')+row('mtf.lines.kj','کیجون‌سن (۲۶)')+row('mtf.lines.sa','اسپن A (لبه‌ی ابر)')+row('mtf.lines.sb','اسپن B (لبه‌ی ابر)')+row('mtf.twist','خط عمودی «کراس ابر»')
-        +`<div class="m63n mut">${stepOf()>=M.tf?'⚠ چارت فعلی بزرگ‌تر یا برابر تایم‌فریم منبع است و چیزی نمایش داده نمی‌شود. تایم‌فریم را به M5/M15 ببرید.':'«کراس ابر» نقطه‌ای است که اسپن A و B همدیگر را قطع می‌کنند و رنگ ابر عوض می‌شود.'}</div>`;
+        +`<div class="m63n mut">${stepOf()>M.tf?'⚠ چارت فعلی بزرگ‌تر از تایم‌فریم منبع است و چیزی نمایش داده نمی‌شود. تایم‌فریم را به M5/M15 ببرید.':'«کراس ابر» نقطه‌ای است که اسپن A و B همدیگر را قطع می‌کنند و رنگ ابر عوض می‌شود.'}</div>`;
     }
     h+='</div></div>';root.innerHTML=h;
     $('m63x').onclick=close;
