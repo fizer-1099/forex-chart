@@ -173,8 +173,12 @@ input[type=file]{display:none}
 <div id="sym"></div><div id="tpg"></div><div id="acc"></div><div id="acd"></div><div id="toast"></div>
 <div id="dlg"></div>
 <div id="errb" onclick="this.style.display='none'" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:99;background:#7f1d1d;color:#fff;font:12px monospace;padding:8px 36px 8px 8px;direction:ltr;max-height:30vh;overflow:auto"></div>
-<script>window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v69): '+m};
-addEventListener('error',e=>{if(e.message)showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>showErr(String(e.reason&&e.reason.message||e.reason)));</script>
+<script>let RC_T=0,RC_P=false,TOUCH_AT=0;
+document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
+['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches.length)TOUCH_AT=0},{capture:true,passive:true}));
+function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v70): '+m};
+addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
@@ -830,7 +834,7 @@ function ensureInst(id){
     const x=IND[n]={ser,ch,el:pn&&pn.el,pn,base:bs};
     if(n.split('#')[0]==='ichi'&&c.p.fill){x.cloud=new Cloud();ser[2].attachPrimitive(x.cloud)}
     if(c.hid)ser.forEach(s=>s.applyOptions({visible:false}));
-    if(bn==='apivot')ser.forEach((v,i)=>{if(c.st[i][2]===undefined)c.st[i][2]=i%7?2:0;const lb=+(c.p.lab??1);v.applyOptions({autoscaleInfoProvider:()=>null,lineStyle:c.st[i][2],lastValueVisible:!!lb,title:lb?df.st[i][0]:''})});
+    if(bn==='apivot')ser.forEach((v,i)=>{if(c.st[i][2]==null)c.st[i][2]=i%7?2:0;const lb=+(c.p.lab??1);v.applyOptions({autoscaleInfoProvider:()=>null,lineStyle:c.st[i][2],lastValueVisible:!!lb,title:lb?df.st[i][0]:''})});
     calcInd(n);
     if(pn){renderLg(pn);const r=chart.timeScale().getVisibleLogicalRange();if(r)ch.timeScale().setVisibleLogicalRange(r)}
   };
@@ -1341,7 +1345,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v69'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v70'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1653,7 +1657,7 @@ function applyTick(p,tt){
   const k=key(base[base.length-1].time,tf),b2=D[D.length-1];
   if(b2&&b2.time===k){if(p>b2.high)b2.high=p;if(p<b2.low)b2.low=p;b2.close=p;b2.li=base.length-1;if(hv)b2.volume=(b2.volume||0)+1}
   else D.push({time:k,open:p,high:p,low:p,close:p,fi:base.length-1,li:base.length-1,volume:hv?1:0});
-  updLast();stepMAs();Object.keys(IND).forEach(calcInd);badge();
+  updLast();stepMAs();liveRecalc();badge();
   checkAlerts(LPX,p);LPX=p;
 }
 async function pollPrice(){
