@@ -34,7 +34,7 @@ jobs:
           if [ -f "$MF" ]; then
             node -e 'const fs=require("fs"),p=process.argv[1];let s=fs.readFileSync(p,"utf8");if(!s.includes("usesCleartextTraffic"))s=s.replace("<application","<application android:usesCleartextTraffic=\"true\"");fs.writeFileSync(p,s);' "$MF"
           fi
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - run: cd android && chmod +x gradlew && { ./gradlew -I ../tools/mirror.gradle assembleDebug || { sleep 90; ./gradlew -I ../tools/mirror.gradle assembleDebug; }; }
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

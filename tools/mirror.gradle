@@ -1,0 +1,2 @@
+def m='https://maven-central.storage-download.googleapis.com/maven2/'
+allprojects { buildscript { repositories { maven { url m } } }; repositories { maven { url m } } }
