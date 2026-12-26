@@ -528,6 +528,34 @@ def watch():
     return jsonify(BE.watch([s for s in request.args.get("symbols", "").split(",") if s]))
 
 
+@app.route("/api/sync", methods=["GET", "POST"])
+def sync():
+    """پشتیبان ترسیم‌ها و تنظیمات اپ (پشت همان X-Token)."""
+    d = os.path.join(HERE, "sync")
+    latest = os.path.join(d, "latest.json")
+    if request.method == "GET":
+        if not os.path.isfile(latest):
+            return jsonify(error="هنوز چیزی روی سرور ذخیره نشده"), 404
+        with open(latest, encoding="utf-8") as f:
+            return Response(f.read(), mimetype="application/json")
+    body = request.get_data(as_text=True)
+    if len(body) > 3_000_000:
+        return jsonify(error="too large"), 413
+    try:
+        ok = _json.loads(body)["app"] == "fxchart"
+    except Exception:
+        ok = False
+    if not ok:
+        return jsonify(error="bad backup"), 400
+    os.makedirs(d, exist_ok=True)
+    for name in (f"day-{time.strftime('%Y%m%d')}.json", "latest.json"):
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            f.write(body)
+    for old in sorted(n for n in os.listdir(d) if n.startswith("day-"))[:-30]:
+        os.remove(os.path.join(d, old))
+    return jsonify(ok=True)
+
+
 @app.get("/api/history")
 def history():
     return jsonify(BE.history(int(request.args["from"]), int(request.args["to"])))

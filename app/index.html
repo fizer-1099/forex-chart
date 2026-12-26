@@ -177,7 +177,7 @@ input[type=file]{display:none}
 document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches.length)TOUCH_AT=0},{capture:true,passive:true}));
 function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
-window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v75): '+m};
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v76): '+m};
 addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
@@ -1364,7 +1364,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v75'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v76'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1921,7 +1921,8 @@ function openBackup(){
   dl.innerHTML=`<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>پشتیبان‌گیری و بازیابی</b></div>
 <button id="b_dl" ${big}>⬇️ ذخیره فایل پشتیبان</button><button id="b_sh" ${big}>📤 ارسال به تلگرام / درایو</button>
 <button id="b_fl" ${big}>📂 بازیابی از فایل</button><button id="b_sn" ${big}>💾 ساخت نقطه بازیابی</button>
-<p class="mut">نقاط بازیابی داخل همین گوشی‌اند و با پاک‌کردن داده مرورگر از بین می‌روند؛ برای نگهداری مطمئن، فایل ذخیره کنید. کلید API و توکن MT5 ذخیره نمی‌شوند.</p><div id="b_ls"></div>
+<button id="b_up" ${big}>☁️ ارسال به VPS</button><button id="b_dn" ${big}>☁️ دریافت از VPS</button>
+<p class="mut">برای ذخیره خودکار روی VPS یک بار «ارسال» را بزنید. نقاط بازیابی داخل همین گوشی‌اند و با پاک‌کردن داده مرورگر از بین می‌روند؛ برای نگهداری مطمئن، فایل ذخیره کنید. کلید API و توکن MT5 ذخیره نمی‌شوند.</p><div id="b_ls"></div>
 <details><summary>روش متنی (کپی و چسباندن)</summary><button id="b_cp">کپی در کلیپ‌بورد</button><textarea id="b_tx" dir="ltr" style="width:100%;height:90px;font-size:11px"></textarea><button id="b_im">بازیابی از متن</button></details>
 <input type="file" id="b_f" accept=".json,.txt" style="display:none">`;
   dl.style.display='block';$('dcl').onclick=()=>dl.style.display='none';
@@ -1937,6 +1938,8 @@ function openBackup(){
   $('b_sh').onclick=()=>{if(native())return nshare();const f=new File([dump()],name('.txt'),{type:'text/plain'});
     if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else flash('اشتراک پشتیبانی نمی‌شود؛ «ذخیره فایل» را بزنید')};
   $('b_cp').onclick=async()=>{const t=dump();$('b_tx').value=t;try{await navigator.clipboard.writeText(t);flash('کپی شد')}catch(e){flash('متن را از کادر کپی کنید')}};
+  $('b_up').onclick=async()=>{try{await vpsPush(dump());localStorage.setItem('bk_sync','1');flash('روی VPS ذخیره شد')}catch(e){flash('ارسال نشد: '+e.message)}};
+  $('b_dn').onclick=async()=>{try{restore(JSON.stringify(await mtS('/api/sync')))}catch(e){flash('دریافت نشد: '+e.message)}};
   $('b_im').onclick=()=>restore($('b_tx').value);
   $('b_fl').onclick=()=>$('b_f').click();$('b_f').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restore(String(r.result));r.readAsText(f);e.target.value=''};
 }
@@ -5781,5 +5784,44 @@ const f=B[+p.fw-1];if(f){const r=f.H-f.L,x2=X(i+f.len);rect(x,x2,f.H+r,f.H,f.c,+
 if(+p.dist){g.font='13px sans-serif';g.textAlign='right';g.fillStyle='#0891b2';const pt=v=>Math.round(Math.abs(v)/(PIP/10));
 [[B[0],B[1],x-6],[B[1],B[2],B[1]&&X(i-B[1].len+1)+34]].forEach(([q,w,tx])=>{if(q&&w){g.fillText(pt(w.H-q.H),tx,Y(w===B[1]?q.H:q.H)-22);g.fillText(pt(q.L-w.L),tx,Y(q.L)+32)}})}}
 setInterval(()=>{try{draw()}catch(e){console.error(e)}},80)})()</script>
+<script>
+/* v76: همگام‌سازی VPS، عکس چارت، چارت دوم */
+const vpsPush=async s=>{const r=await fetch(MT5.url.replace(/\/$/,'')+'/api/sync',{method:'POST',headers:{'X-Token':MT5.tok,'Content-Type':'application/json'},body:s});if(!r.ok)throw new Error(r.status===404?'فایل پل روی VPS قدیمی است':'HTTP '+r.status)};
+const drKey=()=>Object.keys(localStorage).filter(k=>/^fx_(s_|gdr$|set$)/.test(k)).sort().map(k=>{if(k==='fx_set')return localStorage.getItem(k);try{const v=JSON.parse(localStorage.getItem(k)),d=Array.isArray(v)?v:v.dr;return d&&d.length?k+JSON.stringify(d):''}catch(e){return''}}).join('');
+let vpsSent=null;
+async function vpsAuto(){if(!DR.ready)return;saveState();const k=drKey();if(vpsSent===null){vpsSent=k;return}
+  if(k===vpsSent||!localStorage.getItem('bk_sync')||!MT5.ok)return;try{await vpsPush(bkDump());vpsSent=k}catch(e){}}
+setTimeout(vpsAuto,9000);setInterval(vpsAuto,60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)vpsAuto()});
+(()=>{
+const isApp=()=>{const C=window.Capacitor;return !!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins.Share&&C.Plugins.Filesystem)};
+async function shot(){try{const c=chart.takeScreenshot(),g=c.getContext('2d'),d=devicePixelRatio||1;
+  g.font='bold '+14*d+'px sans-serif';g.fillStyle=css('--mut');g.direction='ltr';g.textAlign='left';g.fillText(SYM+' · '+(localStorage.getItem('h_tf')||'m15').toUpperCase(),8*d,18*d);
+  const url=c.toDataURL('image/png'),n=SYM+'-'+Date.now()+'.png';
+  if(isApp()){const P=Capacitor.Plugins,r=await P.Filesystem.writeFile({path:n,data:url.split(',')[1],directory:'CACHE'});await P.Share.share({files:[r.uri]});return}
+  const f=new File([await new Promise(r=>c.toBlob(r,'image/png'))],n,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=url;a.download=n;a.click()}
+}catch(e){if(!/cancel|abort/i.test(e.name+e.message))flash('عکس گرفته نشد')}}
+const box=document.createElement('div');box.style.cssText='display:none;height:36%;min-height:140px;flex-shrink:0;position:relative;direction:ltr;border-top:2px solid var(--grid)';$('chart').after(box);
+const sel=document.createElement('select');sel.style.cssText='position:absolute;z-index:6;top:4px;left:4px';
+['m1','m5','m15','m30','h1','h4','d1'].forEach(t=>sel.add(new Option(t.toUpperCase(),t)));sel.value=localStorage.getItem('fx_tf2')||'h4';
+let c2,s2,k2='',last=0,busy=false,lines=[];
+async function load2(){if(!c2||box.style.display==='none'||busy||!MT5.ok)return;busy=true;
+  try{const key=SYM+'|'+sel.value,full=key!==k2,j=await mtS('/api/candles?symbol='+encodeURIComponent(MT5S(SYM))+'&tf='+sel.value+'&n='+(full?500:3));
+    if(key===SYM+'|'+sel.value){const rows=(j.rows||[]).map(x=>({time:x[0],open:x[1],high:x[2],low:x[3],close:x[4]}));
+      if(full){s2.applyOptions({priceFormat:candles.options().priceFormat});s2.setData(rows);k2=key;c2.timeScale().scrollToRealTime()}else rows.filter(r=>r.time>=last).forEach(r=>s2.update(r));
+      if(rows.length)last=rows[rows.length-1].time;
+      lines.forEach(l=>s2.removePriceLine(l));lines=DR.items.filter(i=>i.k==='hline').map(i=>s2.createPriceLine({price:i.p1,color:i.c||'#2563eb',lineWidth:1}))}
+  }catch(e){}busy=false}
+function split(on){localStorage.setItem('fx_split',on?'1':'');box.style.display=on?'block':'none';if(!on)return;
+  if(!c2){const el=document.createElement('div');el.style.cssText='position:absolute;inset:0';box.append(el,sel);const o=chart.options();
+    c2=LightweightCharts.createChart(el,{...themeOpts(),autoSize:true,localization:o.localization,timeScale:{timeVisible:true,tickMarkFormatter:o.timeScale&&o.timeScale.tickMarkFormatter}});s2=c2.addCandlestickSeries()}
+  if(!MT5.ok)flash('چارت دوم بعد از اتصال MT4/MT5 پر می‌شود');load2()}
+sel.onchange=()=>{localStorage.setItem('fx_tf2',sel.value);load2()};uiEvery(load2,3000);
+const bar=document.createElement('div');bar.style.cssText='position:absolute;z-index:6;left:6px;bottom:32px;display:flex;gap:6px';
+for(const [t,label,fn] of [['📷','عکس چارت',shot],['⧉','دو چارت',()=>split(box.style.display==='none')]]){const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',label);b.style.cssText='width:40px;height:40px;padding:0;opacity:.85';b.onclick=fn;bar.append(b)}
+['pointerdown','touchstart','mousedown','click'].forEach(n=>bar.addEventListener(n,e=>e.stopPropagation()));
+$('chart').append(bar);if(localStorage.getItem('fx_split'))split(true);
+})();
+</script>
 </body>
 </html>
