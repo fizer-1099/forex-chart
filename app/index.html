@@ -177,7 +177,7 @@ input[type=file]{display:none}
 document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches.length)TOUCH_AT=0},{capture:true,passive:true}));
 function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
-window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v76): '+m};
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v78): '+m};
 addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
@@ -1103,7 +1103,8 @@ function openObjList(){
   $('drx').onclick=()=>{if(!DR.items.length||!confirm('رسم‌های مخصوص این نماد پاک شود؟ (خطوط «همه نمادها» می‌مانند)'))return;bkSnap('قبل از پاک‌کردن');DR.items=DR.items.filter(i=>i.all);DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
 })();
 // ذخیره و ویرایش
-const px=t=>chart.timeScale().timeToCoordinate(nearT(t)),py=p=>candles.priceToCoordinate(p);
+let GX=null;
+const px=t=>GX?GX.x(t):chart.timeScale().timeToCoordinate(nearT(t)),py=p=>(GX?GX.s:candles).priceToCoordinate(p);
 const sd=(x,y,a,b,c,d)=>{const dx=c-a,dy=d-b,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/l)):0;return Math.hypot(x-(a+t*dx),y-(b+t*dy))};
 function dist(it,x,y){const g=geo(it,chart.timeScale().width(),$('chart').clientHeight);if(!g)return 1e9;let m=1e9;g.S.forEach(s=>{m=Math.min(m,sd(x,y,s[0],s[1],s[2],s[3]))});return m}
 function editTap(p){
@@ -1364,7 +1365,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v76'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v78'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -5785,7 +5786,7 @@ if(+p.dist){g.font='13px sans-serif';g.textAlign='right';g.fillStyle='#0891b2';c
 [[B[0],B[1],x-6],[B[1],B[2],B[1]&&X(i-B[1].len+1)+34]].forEach(([q,w,tx])=>{if(q&&w){g.fillText(pt(w.H-q.H),tx,Y(w===B[1]?q.H:q.H)-22);g.fillText(pt(q.L-w.L),tx,Y(q.L)+32)}})}}
 setInterval(()=>{try{draw()}catch(e){console.error(e)}},80)})()</script>
 <script>
-/* v76: همگام‌سازی VPS، عکس چارت، چارت دوم */
+/* v78: همگام‌سازی VPS، عکس چارت، چارت دوم */
 const vpsPush=async s=>{const r=await fetch(MT5.url.replace(/\/$/,'')+'/api/sync',{method:'POST',headers:{'X-Token':MT5.tok,'Content-Type':'application/json'},body:s});if(!r.ok)throw new Error(r.status===404?'فایل پل روی VPS قدیمی است':'HTTP '+r.status)};
 const drKey=()=>Object.keys(localStorage).filter(k=>/^fx_(s_|gdr$|set$)/.test(k)).sort().map(k=>{if(k==='fx_set')return localStorage.getItem(k);try{const v=JSON.parse(localStorage.getItem(k)),d=Array.isArray(v)?v:v.dr;return d&&d.length?k+JSON.stringify(d):''}catch(e){return''}}).join('');
 let vpsSent=null;
@@ -5801,24 +5802,63 @@ async function shot(){try{const c=chart.takeScreenshot(),g=c.getContext('2d'),d=
   const f=new File([await new Promise(r=>c.toBlob(r,'image/png'))],n,{type:'image/png'});
   if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=url;a.download=n;a.click()}
 }catch(e){if(!/cancel|abort/i.test(e.name+e.message))flash('عکس گرفته نشد')}}
-const box=document.createElement('div');box.style.cssText='display:none;height:36%;min-height:140px;flex-shrink:0;position:relative;direction:ltr;border-top:2px solid var(--grid)';$('chart').after(box);
-const sel=document.createElement('select');sel.style.cssText='position:absolute;z-index:6;top:4px;left:4px';
-['m1','m5','m15','m30','h1','h4','d1'].forEach(t=>sel.add(new Option(t.toUpperCase(),t)));sel.value=localStorage.getItem('fx_tf2')||'h4';
-let c2,s2,k2='',last=0,busy=false,lines=[];
+const mk=(t,css)=>{const e=document.createElement(t);e.style.cssText=css;return e};
+const wrap=mk('div','flex:1;min-height:0;min-width:0;display:flex;flex-direction:column');$('chart').before(wrap);
+const box=mk('div','display:none;flex-shrink:0;position:relative;direction:ltr'),el=mk('div','position:absolute'),grip=mk('div',''),knob=mk('span','');wrap.append($('chart'),box);
+grip.id='grip';grip.setAttribute('aria-label','تغییر اندازه چارت‌ها');grip.append(knob);
+const sel=mk('select','position:absolute;z-index:6');['m1','m5','m15','m30','h1','h4','d1'].forEach(t=>sel.add(new Option(t.toUpperCase(),t)));sel.value=localStorage.getItem('fx_tf2')||'h4';box.append(el,grip,sel);
+const side=()=>matchMedia('(orientation:landscape) and (min-width:640px)').matches;
+function layout(){const row=side()&&box.style.display!=='none',ch=$('chart');
+  wrap.style.flexDirection=row?(getComputedStyle(wrap).direction==='rtl'?'row-reverse':'row'):'column';
+  Object.assign(box.style,{height:row?'auto':localStorage.getItem('fx_split_h')||'36%',maxHeight:row?'none':'70%',minHeight:row?'0':'140px',width:row?localStorage.getItem('fx_split_w')||'45%':'auto',maxWidth:row?'70%':'none',minWidth:row?'220px':'0'});
+  ch.style.minWidth=row?'220px':'0';
+  grip.style.cssText='position:absolute;z-index:7;top:0;left:0;touch-action:none;display:flex;align-items:center;justify-content:center;background:var(--bg);'+(row?'bottom:0;width:22px;cursor:ew-resize':'right:0;height:22px;cursor:ns-resize');
+  knob.style.cssText='border-radius:3px;background:var(--mut);'+(row?'width:5px;height:56px':'width:56px;height:5px');
+  el.style.inset=row?'0 0 0 22px':'22px 0 0 0';sel.style.top=row?'4px':'26px';sel.style.left=row?'26px':'4px'}
+addEventListener('resize',layout);
+grip.onpointerdown=e=>{e.preventDefault();e.stopPropagation();grip.setPointerCapture(e.pointerId);const row=side(),p0=row?e.clientX:e.clientY,s0=row?box.offsetWidth:box.offsetHeight,max=row?wrap.clientWidth-220:$('chart').clientHeight+s0-160;
+  grip.onpointermove=v=>box.style[row?'width':'height']=Math.max(row?220:140,Math.min(max,s0+p0-(row?v.clientX:v.clientY)))+'px';
+  grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=null;localStorage.setItem(row?'fx_split_w':'fx_split_h',box.style[row?'width':'height'])}};
+let c2,s2,k2='',rows2=[],ms=[],mk2='',busy=false,xs=false,rq;
+const at=(d,t)=>{let a=0,b=d.length-1;while(a<b){const m=(a+b+1)>>1;if(d[m].time<=t)a=m;else b=m-1}return a};
+const gx={get s(){return s2},x:t=>{if(!rows2.length)return null;const i=at(rows2,t),ts=c2.timeScale(),x0=ts.timeToCoordinate(rows2[i].time),n=rows2[i+1];
+  if(!n||x0==null||t<=rows2[i].time)return x0;const x1=ts.timeToCoordinate(n.time);return x1==null?x0:x0+(x1-x0)*(t-rows2[i].time)/(n.time-rows2[i].time)}};
+/* همان رسم‌کننده چارت اصلی، با مختصات چارت دوم */
+const prim={attached(p){rq=p.requestUpdate},detached(){},updateAllViews(){},paneViews:()=>drawPrim.paneViews().map(v=>({zOrder:v.zOrder,renderer:()=>{const r=v.renderer();return{draw:t=>{if(k2.split('|')[0]!==SYM)return;GX=gx;try{r.draw(t)}finally{GX=null}}}}}))};
+function drawMA(){const on=mas.filter(m=>m.on!==false),key=on.map(m=>[m.type,m.n,m.src,m.color]).join(';');
+  if(key!==mk2){ms.forEach(s=>c2.removeSeries(s));ms=on.map(m=>c2.addLineSeries({color:m.color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));mk2=key}
+  on.forEach((m,i)=>ms[i].setData(maSeries(rows2,m)))}
 async function load2(){if(!c2||box.style.display==='none'||busy||!MT5.ok)return;busy=true;
-  try{const key=SYM+'|'+sel.value,full=key!==k2,j=await mtS('/api/candles?symbol='+encodeURIComponent(MT5S(SYM))+'&tf='+sel.value+'&n='+(full?500:3));
-    if(key===SYM+'|'+sel.value){const rows=(j.rows||[]).map(x=>({time:x[0],open:x[1],high:x[2],low:x[3],close:x[4]}));
-      if(full){s2.applyOptions({priceFormat:candles.options().priceFormat});s2.setData(rows);k2=key;c2.timeScale().scrollToRealTime()}else rows.filter(r=>r.time>=last).forEach(r=>s2.update(r));
-      if(rows.length)last=rows[rows.length-1].time;
-      lines.forEach(l=>s2.removePriceLine(l));lines=DR.items.filter(i=>i.k==='hline').map(i=>s2.createPriceLine({price:i.p1,color:i.c||'#2563eb',lineWidth:1}))}
+  try{const key=SYM+'|'+sel.value,full=key!==k2,j=await mtS('/api/candles?symbol='+encodeURIComponent(MT5S(SYM))+'&tf='+sel.value+'&n='+(full?600:3));
+    if(key===SYM+'|'+sel.value){const rows=(j.rows||[]).map(x=>({time:x[0],open:x[1],high:x[2],low:x[3],close:x[4],volume:x[5]||0}));
+      if(full){rows2=rows;s2.applyOptions({priceFormat:candles.options().priceFormat});s2.setData(rows);k2=key;c2.timeScale().scrollToRealTime()}
+      else rows.forEach(r=>{const l=rows2[rows2.length-1];if(l&&r.time<l.time)return;if(l&&r.time===l.time)rows2[rows2.length-1]=r;else rows2.push(r);s2.update(r)});
+      drawMA();rq&&rq()}
   }catch(e){}busy=false}
-function split(on){localStorage.setItem('fx_split',on?'1':'');box.style.display=on?'block':'none';if(!on)return;
-  if(!c2){const el=document.createElement('div');el.style.cssText='position:absolute;inset:0';box.append(el,sel);const o=chart.options();
-    c2=LightweightCharts.createChart(el,{...themeOpts(),autoSize:true,localization:o.localization,timeScale:{timeVisible:true,tickMarkFormatter:o.timeScale&&o.timeScale.tickMarkFormatter}});s2=c2.addCandlestickSeries()}
+const cross=(src,dst,ds,data)=>p=>{if(xs||!c2||box.style.display==='none')return;xs=true;
+  try{const d=data(),price=p.point&&src().coordinateToPrice(p.point.y);
+    if(p.time==null||price==null||!d.length)dst().clearCrosshairPosition();else dst().setCrosshairPosition(price,d[at(d,p.time)].time,ds())}catch(e){}xs=false};
+function split(on){localStorage.setItem('fx_split',on?'1':'');box.style.display=on?'block':'none';layout();if(!on){chart.clearCrosshairPosition();return}
+  if(!c2){const o=chart.options();
+    c2=LightweightCharts.createChart(el,{...themeOpts(),autoSize:true,crosshair:{mode:0},localization:o.localization,timeScale:{timeVisible:true,tickMarkFormatter:o.timeScale&&o.timeScale.tickMarkFormatter}});s2=c2.addCandlestickSeries();s2.attachPrimitive(prim);
+    chart.subscribeCrosshairMove(cross(()=>candles,()=>c2,()=>s2,()=>rows2));c2.subscribeCrosshairMove(cross(()=>s2,()=>chart,()=>candles,()=>D))}
   if(!MT5.ok)flash('چارت دوم بعد از اتصال MT4/MT5 پر می‌شود');load2()}
 sel.onchange=()=>{localStorage.setItem('fx_tf2',sel.value);load2()};uiEvery(load2,3000);
+/* قفل برنامه */
+const hash=s=>{let n=5381;for(let i=0;i<3000;i++)for(const c of s)n=(n*33^c.charCodeAt(0))>>>0;return String(n)};
+const num=v=>v.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+function lockUI(set){if($('lk'))return;document.activeElement&&document.activeElement.blur();
+  const o=mk('div','position:fixed;inset:0;z-index:2147483647;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;direction:rtl;text-align:center');o.id='lk';
+  const inp=c=>`<input class="${c}" type="password" inputmode="numeric" dir="ltr" maxlength="8" style="width:200px;font-size:22px;text-align:center">`;
+  o.innerHTML=`<b>${set?'رمز تازه (۴ تا ۸ رقم)':'🔒 برنامه قفل است'}</b>${inp('p1')}${set?'<small>تکرار رمز</small>'+inp('p2'):''}<button class="ok">${set?'فعال‌کردن قفل':'باز کردن'}</button><button class="x">${set?'انصراف':'برداشتن قفل'}</button>${set?'':'<button class="fg">رمز را فراموش کرده‌ام</button>'}<small class="er"></small>`;
+  document.body.append(o);const q=c=>o.querySelector('.'+c),err=m=>q('er').textContent=m,right=()=>hash(num(q('p1').value))===localStorage.getItem('lk_pin');
+  q('ok').onclick=()=>{if(set){const v=num(q('p1').value);if(!/^\d{4,8}$/.test(v)||v!==num(q('p2').value))return err('۴ تا ۸ رقم و هر دو یکسان باشند');localStorage.setItem('lk_pin',hash(v));o.remove();flash('قفل فعال شد')}else if(right())o.remove();else err('رمز اشتباه است')};
+  q('x').onclick=()=>{if(set)o.remove();else if(right()){localStorage.removeItem('lk_pin');o.remove();flash('قفل برداشته شد')}else err('برای برداشتن قفل، رمز را وارد کنید')};
+  if(!set)q('fg').onclick=()=>{const t=prompt('توکن پل MT4/MT5 را وارد کنید');if(t&&MT5.tok&&t.trim()===MT5.tok){localStorage.removeItem('lk_pin');o.remove()}else if(t)err('توکن درست نیست')}}
+let hid=Date.now();document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(localStorage.getItem('lk_pin')&&Date.now()-hid>60000)lockUI(false)});
+if(localStorage.getItem('lk_pin'))lockUI(false);
 const bar=document.createElement('div');bar.style.cssText='position:absolute;z-index:6;left:6px;bottom:32px;display:flex;gap:6px';
-for(const [t,label,fn] of [['📷','عکس چارت',shot],['⧉','دو چارت',()=>split(box.style.display==='none')]]){const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',label);b.style.cssText='width:40px;height:40px;padding:0;opacity:.85';b.onclick=fn;bar.append(b)}
+for(const [t,label,fn] of [['📷','عکس چارت',shot],['⧉','دو چارت',()=>split(box.style.display==='none')],['🔒','قفل برنامه',()=>lockUI(!localStorage.getItem('lk_pin'))]]){const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',label);b.style.cssText='width:40px;height:40px;padding:0;opacity:.85';b.onclick=fn;bar.append(b)}
 ['pointerdown','touchstart','mousedown','click'].forEach(n=>bar.addEventListener(n,e=>e.stopPropagation()));
 $('chart').append(bar);if(localStorage.getItem('fx_split'))split(true);
 })();
