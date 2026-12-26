@@ -2,7 +2,7 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'capacitor.config.json', 'package.json', 'tools/**']
+    paths: ['app/**', 'capacitor.config.json', 'package.json', 'tools/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,6 +28,19 @@ jobs:
           F=node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js
           if [ -f "$F" ]; then cp "$F" app/lw.js && node tools/vendor-lw.js app/index.html; else echo "chart library not found; using CDN"; fi
       - run: npx cap add android && npx cap sync android
+      - name: Set Android version from package.json
+        run: |
+          V=$(node -p 'require("./package.json").version')
+          sed -i -E "s/versionCode [0-9]+/versionCode ${V%%.*}/; s/versionName \"[^\"]*\"/versionName \"$V\"/" android/app/build.gradle
+      - name: Use the fixed signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KS" ] || { echo "::error::Secret ANDROID_KEYSTORE_B64 is missing"; exit 1; }
+          echo "$KS" | base64 -d > android/app/fixed.p12
+          cat >> android/app/build.gradle <<'EOF'
+          android { signingConfigs { debug { storeFile file('fixed.p12'); storeType 'pkcs12'; storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } } }
+          EOF
       - name: Configure Android network permissions
         run: |
           MF=android/app/src/main/AndroidManifest.xml

@@ -1,11 +1,13 @@
 {
   "name": "forex-chart-app",
-  "version": "73.0.0",
+  "version": "75.0.0",
   "private": true,
   "dependencies": {
     "@capacitor/core": "^6.0.0",
     "@capacitor/cli": "^6.0.0",
     "@capacitor/android": "^6.0.0",
-    "@capacitor/app": "^6.0.0"
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/filesystem": "^6.0.0",
+    "@capacitor/share": "^6.0.0"
   }
 }

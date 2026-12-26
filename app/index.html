@@ -177,7 +177,7 @@ input[type=file]{display:none}
 document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches.length)TOUCH_AT=0},{capture:true,passive:true}));
 function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
-window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v73): '+m};
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v75): '+m};
 addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
@@ -1100,7 +1100,7 @@ function openObjList(){
   $('dlock').onclick=e=>{DR.lock=!DR.lock;e.target.textContent=DR.lock?'🔒 قفل است':'🔓 قفل';e.target.classList.toggle('on',!!DR.lock)};
   $('dhide').onclick=e=>{DR.hide=!DR.hide;e.target.textContent=DR.hide?'🙈 پنهان':'👁 مخفی';e.target.classList.toggle('on',!!DR.hide);drawPrim.rq&&drawPrim.rq()};
   $('dru').onclick=()=>{DR.pend?DR.pend=null:DR.items.pop();DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
-  $('drx').onclick=()=>{if(!DR.items.length||!confirm('همه '+DR.items.length+' رسم این نماد پاک شود؟'))return;DR.items=[];DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
+  $('drx').onclick=()=>{if(!DR.items.length||!confirm('رسم‌های مخصوص این نماد پاک شود؟ (خطوط «همه نمادها» می‌مانند)'))return;bkSnap('قبل از پاک‌کردن');DR.items=DR.items.filter(i=>i.all);DR.pend=null;DR.sel=null;saveState();drawPrim.rq&&drawPrim.rq()};
 })();
 // ذخیره و ویرایش
 const px=t=>chart.timeScale().timeToCoordinate(nearT(t)),py=p=>candles.priceToCoordinate(p);
@@ -1149,7 +1149,7 @@ async function loadSymbol(sym,first){
   if(!first)saveState();
   stopReplay();PEND=[];drawPend();LPX=null;MT5.ticks=[];DERR='';levels.forEach(l=>{try{candles.removePriceLine(l)}catch(e){}});levels=[];SYM=sym;$('symb').textContent=sym+' ▾';if(MT5.ok)startSSE();
   let s={};try{s=JSON.parse(localStorage.getItem('fx_s_'+sym)||'{}')||{}}catch(e){}
-  DR.items=Array.isArray(s.dr)?s.dr:[];DR.sel=null;DR.pend=null;DR.grab=0;ALERTS=Array.isArray(s.al)?s.al:[];LP=s.lp??null;
+  DR.items=(Array.isArray(s.dr)?s.dr:[]).concat(gdr());DR.ready=1;DR.sel=null;DR.pend=null;DR.grab=0;ALERTS=Array.isArray(s.al)?s.al:[];LP=s.lp??null;
   let ok=false;
   if(window.fetchSym){try{ok=await fetchSym(sym,first)}catch(e){if(my===LOADSEQ)alert('خطا: '+e.message)}}
   if(my!==LOADSEQ)return;
@@ -1157,9 +1157,11 @@ async function loadSymbol(sym,first){
   if(!ok&&MT5.ok&&(LRETRY[sym]=(LRETRY[sym]||0)+1)<=3)setTimeout(()=>{if(SYM===sym&&my===LOADSEQ)loadSymbol(sym)},5000);else if(ok)LRETRY[sym]=0;
   drawAlerts();listAlerts();drawPrim.rq&&drawPrim.rq();
 }
+function gdr(){try{return JSON.parse(localStorage.getItem('fx_gdr'))||[]}catch(e){return[]}}
 function saveState(){try{
+  if(DR.ready)localStorage.setItem('fx_gdr',JSON.stringify(DR.items.filter(i=>i.all)));
   localStorage.setItem('fx_state',JSON.stringify({cfg:CFG,ind:Object.keys(IND),mas:mas.map(m=>({type:m.type,n:m.n,src:m.src,color:m.color,on:m.on,w:m.w||1})),sym:SYM}));
-  localStorage.setItem('fx_s_'+SYM,JSON.stringify({dr:DR.items,al:ALERTS,lp:LP}));
+  localStorage.setItem('fx_s_'+SYM,JSON.stringify({dr:DR.items.filter(i=>!i.all),al:ALERTS,lp:LP}));
 }catch(e){}}
 // لیست نمادها
 function openSyms(){
@@ -1362,7 +1364,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=SRCL!=='Sample';SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v73'}
+  SB.textContent=(real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v75'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1900,19 +1902,43 @@ function openWatch_old(){
   load();WT=setInterval(load,MT5.ok?3000:15000);
 }
 // پشتیبان‌گیری
+const BK_RE=/^(fx_|h_|td_iv|push_)/;
+function bkDump(){const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(BK_RE.test(k)&&k!=='fx_mt5')o[k]=localStorage.getItem(k)}return JSON.stringify({app:'fxchart',v:1,t:Date.now(),data:o})}
+function bkList(){try{return JSON.parse(localStorage.getItem('bk_list'))||[]}catch(e){return[]}}
+function bkSnap(tag){try{if(DR.ready)saveState();const l=bkList();l.unshift({t:Date.now(),tag,s:bkDump()});l.length=Math.min(l.length,8);
+  while(l.length&&JSON.stringify(l).length>2e6)l.pop();
+  while(l.length){try{localStorage.setItem('bk_list',JSON.stringify(l));return true}catch(e){l.pop()}}}catch(e){}return false}
+setTimeout(()=>{const d=new Date().toDateString();if(!bkList().some(x=>x.tag==='خودکار'&&new Date(x.t).toDateString()===d))bkSnap('خودکار');
+  try{navigator.storage.persist()}catch(e){}},8000);
 function openBackup(){
-  const dl=$('dlg');
-  dl.innerHTML=`<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>پشتیبان‌گیری و بازیابی</b></div><p class="mut">ترسیم‌ها، هشدارها، تنظیمات، ژورنال و اندیکاتورها ذخیره می‌شوند. کلید API و توکن MT5 عمداً شامل نمی‌شوند.</p>
-<div class="row"><button id="b_cp">کپی در کلیپ‌بورد</button><button id="b_dl">ذخیره فایل</button></div>
-<textarea id="b_tx" dir="ltr" style="width:100%;height:110px;font-size:11px" placeholder="برای بازیابی، متن پشتیبان را اینجا بچسبانید"></textarea>
-<div class="row"><button id="b_im">بازیابی از متن</button><button id="b_fl">بازیابی از فایل</button></div><input type="file" id="b_f" accept=".json,.txt" style="display:none">`;
+  const dl=$('dlg'),fmt=t=>t?new Date(t).toLocaleString('fa-IR'):'(تاریخ نامشخص)';
+  const count=j=>Object.keys(j.data).reduce((n,k)=>{if(/^fx_s_|^fx_gdr$/.test(k))try{const v=JSON.parse(j.data[k]);n+=(Array.isArray(v)?v:v.dr||[]).length}catch(e){}return n},0);
+  const name=x=>'fxchart-backup-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+x;
+  const dump=()=>{if(DR.ready)saveState();return bkDump()};
+  const native=()=>{const C=window.Capacitor;return !!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins.Filesystem&&C.Plugins.Share)};
+  const nshare=async()=>{try{const P=Capacitor.Plugins,r=await P.Filesystem.writeFile({path:name('.json'),data:dump(),directory:'CACHE',encoding:'utf8'});await P.Share.share({files:[r.uri]})}catch(e){if(!/cancel/i.test(e.message))flash('ارسال نشد؛ از روش متنی استفاده کنید')}};
+  const big='style="width:100%;margin-top:6px;min-height:44px"';
+  dl.innerHTML=`<div class="row" style="justify-content:space-between"><button id="dcl">←</button><b>پشتیبان‌گیری و بازیابی</b></div>
+<button id="b_dl" ${big}>⬇️ ذخیره فایل پشتیبان</button><button id="b_sh" ${big}>📤 ارسال به تلگرام / درایو</button>
+<button id="b_fl" ${big}>📂 بازیابی از فایل</button><button id="b_sn" ${big}>💾 ساخت نقطه بازیابی</button>
+<p class="mut">نقاط بازیابی داخل همین گوشی‌اند و با پاک‌کردن داده مرورگر از بین می‌روند؛ برای نگهداری مطمئن، فایل ذخیره کنید. کلید API و توکن MT5 ذخیره نمی‌شوند.</p><div id="b_ls"></div>
+<details><summary>روش متنی (کپی و چسباندن)</summary><button id="b_cp">کپی در کلیپ‌بورد</button><textarea id="b_tx" dir="ltr" style="width:100%;height:90px;font-size:11px"></textarea><button id="b_im">بازیابی از متن</button></details>
+<input type="file" id="b_f" accept=".json,.txt" style="display:none">`;
   dl.style.display='block';$('dcl').onclick=()=>dl.style.display='none';
-  const dump=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^(fx_|h_|td_iv|push_)/.test(k)&&k!=='fx_mt5')o[k]=localStorage.getItem(k)}return JSON.stringify({app:'fxchart',v:1,data:o})};
-  const restore=t=>{try{const j=JSON.parse(t);if(j.app!=='fxchart')throw 0;Object.keys(j.data).forEach(k=>{if(/^(fx_|h_|td_iv|push_)/.test(k)&&k!=='fx_mt5')localStorage.setItem(k,j.data[k])});location.reload()}catch(e){flash('فایل پشتیبان معتبر نیست')}};
+  const restore=s=>{let j;try{j=JSON.parse(s);if(j.app!=='fxchart'||!j.data)throw 0}catch(e){flash('فایل پشتیبان معتبر نیست');return}
+    if(!confirm('بازیابی پشتیبان '+fmt(j.t)+' با '+count(j)+' رسم؟'))return;
+    bkSnap('قبل از بازیابی');
+    try{Object.keys(j.data).forEach(k=>{if(BK_RE.test(k)&&k!=='fx_mt5')localStorage.setItem(k,j.data[k])});location.reload()}catch(e){flash('حافظه پر است؛ بازیابی کامل نشد')}};
+  const list=()=>{const l=bkList();$('b_ls').innerHTML=l.map((x,i)=>`<div class="row" style="justify-content:space-between"><span>${fmt(x.t)}<br><small class="mut">${x.tag} · ${count(JSON.parse(x.s))} رسم</small></span><button data-r="${i}">بازیابی</button></div>`).join('');
+    $('b_ls').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>restore(l[+b.dataset.r].s))};
+  list();
+  $('b_sn').onclick=()=>{flash(bkSnap('دستی')?'نقطه بازیابی ساخته شد':'ساخته نشد؛ فایل ذخیره کنید');list()};
+  $('b_dl').onclick=()=>{if(native())return nshare();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));a.download=name('.json');document.body.appendChild(a);a.click();a.remove()};
+  $('b_sh').onclick=()=>{if(native())return nshare();const f=new File([dump()],name('.txt'),{type:'text/plain'});
+    if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else flash('اشتراک پشتیبانی نمی‌شود؛ «ذخیره فایل» را بزنید')};
   $('b_cp').onclick=async()=>{const t=dump();$('b_tx').value=t;try{await navigator.clipboard.writeText(t);flash('کپی شد')}catch(e){flash('متن را از کادر کپی کنید')}};
-  $('b_dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));a.download='fxchart-backup.json';document.body.appendChild(a);a.click();a.remove();$('b_tx').value=dump()};
   $('b_im').onclick=()=>restore($('b_tx').value);
-  $('b_fl').onclick=()=>$('b_f').click();$('b_f').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restore(String(r.result));r.readAsText(f)};
+  $('b_fl').onclick=()=>$('b_f').click();$('b_f').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restore(String(r.result));r.readAsText(f);e.target.value=''};
 }
 // ژورنال (جایگزین)
 function renderJ(){
@@ -3473,9 +3499,8 @@ setTimeout(() => { enhanceV39UI(); updateTopAccountChip39(); }, 500);
       DR.sel = bi;
       syncSelectedObjUI();
       if (bi != null) {
-        $('info').textContent = 'شیء انتخاب شد (برای تغییر ضخامت/رنگ/حذف پنل ترسیم باز است)';
-        const drPn = $('dr');
-        if (drPn && !drPn.classList.contains('show')) drPn.classList.add('show');
+        $('dr').classList.remove('show'); document.querySelectorAll('[data-p=\"dr\"]').forEach(b => b.classList.remove('on'));
+        $('info').textContent = '';
       } else {
         $('info').textContent = '';
       }
@@ -4384,6 +4409,7 @@ function snapPr(t,pr){
   function m5Sync(){
     const bar=$('m5bar');if(!bar)return;
     const s=selItem();let h='';
+    if(s&&s!==window.m5Last){$('dr').classList.remove('show');document.querySelectorAll('[data-p="dr"]').forEach(b=>b.classList.remove('on'))}window.m5Last=s;
     if(DR.tool&&TOOLS[DR.tool]){
       const N=TOOLS[DR.tool].pts,n=DR.pend&&DR.pend.n?DR.pend.n:0;
       h=`<button data-a="cancel" class="m5x" aria-label="لغو">✕</button><span class="m5t">${TOOLS[DR.tool].n}<small>${N>1?' · نقطه '+(n+1)+' از '+N:' · روی چارت لمس کنید'}</small></span>`
@@ -4394,6 +4420,7 @@ function snapPr(t,pr){
         +[1,2,3,4].map(w=>`<button data-a="w${w}" class="${(s.w||2)===w?'on':''}" aria-label="ضخامت ${w}"><b style="display:block;width:16px;height:${w}px;background:currentColor"></b></button>`).join('')
         +`<button data-a="st">${{solid:'───',dash:'╌╌╌',dot:'···'}[s.st||'solid']}</button><button data-a="clone" aria-label="کپی">⧉</button>`
         +`<button data-a="del" class="sell" aria-label="حذف">🗑</button><button data-a="ok" class="m5ok" aria-label="تأیید">✓</button>`
+        +`<span class="m5br"></span><button data-a="all" class="${s.all?'on':''}">${s.all?'🌐 نمایش در همه نمادها':'📍 فقط همین نماد'}</button>`
         +'<input type="color" id="m5cp" tabindex="-1">';
     }
     if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}
@@ -4413,6 +4440,7 @@ function snapPr(t,pr){
     else if(/^w[1-4]$/.test(a)&&s){s.w=+a[1];M5.w=s.w;m5save();saveState()}
     else if(a==='w'&&s){s.w=(s.w||2)%4+1;M5.w=s.w;m5save();saveState()}
     else if(a==='st'&&s){s.st={solid:'dash',dash:'dot',dot:'solid'}[s.st||'solid'];M5.st=s.st;m5save();saveState()}
+    else if(a==='all'&&s){s.all=s.all?0:1;saveState();flash(s.all?'در همه نمادها دیده می‌شود':'فقط در '+SYM)}
     else if(a==='clone'&&s){
       const cp=JSON.parse(JSON.stringify(s)),sh=(typeof pip==='function'?pip():PIP)*10;
       ['p1','p2','p3'].forEach(k=>{if(cp[k]!=null)cp[k]+=sh});DR.items.push(cp);DR.sel=DR.items.length-1;saveState()}
