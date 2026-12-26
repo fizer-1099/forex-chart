@@ -1,0 +1,45 @@
+name: Android APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npx cap add android && npx cap sync android
+      - run: node tools/prepare-android.js
+      - name: Use the fixed signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KS" ] || { echo "::error::Secret ANDROID_KEYSTORE_B64 is missing"; exit 1; }
+          echo "$KS" | base64 -d > android/app/fixed.p12
+          cat >> android/app/build.gradle <<'EOF'
+          android { signingConfigs { debug { storeFile file('fixed.p12'); storeType 'pkcs12'; storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } } }
+          EOF
+      - name: Configure Android network permissions
+        run: |
+          MF=android/app/src/main/AndroidManifest.xml
+          if [ -f "$MF" ]; then
+            node -e 'const fs=require("fs"),p=process.argv[1];let s=fs.readFileSync(p,"utf8");if(!s.includes("usesCleartextTraffic"))s=s.replace("<application","<application android:usesCleartextTraffic=\"true\"");fs.writeFileSync(p,s);' "$MF"
+          fi
+      - run: cd android && chmod +x gradlew && { ./gradlew -I ../tools/mirror.gradle assembleDebug || { sleep 90; ./gradlew -I ../tools/mirror.gradle assembleDebug; }; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forex-chart-android
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
