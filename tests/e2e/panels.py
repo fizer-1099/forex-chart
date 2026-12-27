@@ -2,7 +2,7 @@
 import os,re
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
+from browser_fixture import load_app, launch
 errs=[];bad=[]
 def ok(c,m):
     print(('PASS ' if c else 'FAIL ')+m)
@@ -18,11 +18,9 @@ DEALS="""[
  {ticket:8,pos:103,time:1700100000,symbol:'USDJPY',side:'S',entry:1,lots:0.1,price:150,profit:-5,comm:0,swap:0,fee:0}
 ]"""
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={'width':390,'height':844})
-    pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1200)
+    b=launch(p); pg=b.new_page(service_workers="block",viewport={'width':390,'height':844})
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
+    load_app(pg); pg.wait_for_timeout(1200)
     # ---------- ژورنال: محاسبات ----------
     r=pg.evaluate("(()=>{const T=jBuild(%s),S=jStats(T,10000);return{n:T.length,sides:T.map(t=>t.side).join(''),nets:T.map(t=>+t.net.toFixed(2)),lots:T.map(t=>t.lots),why:T.map(t=>t.why).join('|'),net:+S.net.toFixed(2),pf:+S.pf.toFixed(3),wr:+S.wr.toFixed(1),dd:+S.dd.toFixed(2),mw:S.mw,ml:S.ml,longs:S.longs,shorts:S.shorts,exp:+S.exp.toFixed(3)}})()"%DEALS)
     ok(r['n']==4,f"4 trades built from 8 deals (partial closes merged, missing entry handled): {r['n']}")
@@ -37,8 +35,14 @@ with sync_playwright() as p:
     ok(pg.evaluate("getComputedStyle(document.getElementById('m56')).display")=='block','journal sheet opens from the Journal button')
     ok('+70.80' in pg.inner_text('.m56hero'),'hero shows net P/L from live account history')
     ok(pg.evaluate("document.querySelectorAll('.m56t').length")==4 and pg.evaluate("document.querySelectorAll('.m56c').length")>=12,'trade list and stat cards rendered')
-    pg.evaluate("window.askText=async()=>'ورود عالی'"); pg.evaluate("document.querySelector('.m56t').click()"); pg.wait_for_timeout(300)
-    ok(pg.evaluate("Object.values(JSON.parse(localStorage.getItem('fx_jnotes')||'{}')).includes('ورود عالی')"),'note saved for a live trade')
+    pg.locator('.m56t').first.click()
+    pg.fill('#nt81','ورود عالی')
+    pg.fill('#strat81','برگشت')
+    pg.click('#saveMeta81')
+    ok(pg.evaluate("Object.values(JSON.parse(localStorage.getItem('fx_jnotes')||'{}')).some(t=>t.note==='ورود عالی'&&t.strategy81==='برگشت')"),'note and strategy saved for a live trade')
+    pg.locator('.m56t').first.click()
+    ok(pg.input_value('#nt81')=='ورود عالی','saved trade fields reopen')
+    pg.click('#saveMeta81')
     pg.evaluate("document.querySelector('[data-tab=wd]').click()"); ok(pg.evaluate("document.querySelectorAll('.m56b').length")>=1,'weekday breakdown')
     pg.screenshot(path='/tmp/shot_journal.png')
     pg.evaluate("trades.length=0;trades.push({side:'B',entry:1.1,exit:1.101,pips:10,pnl:10,xt:1700000000,why:'TP'},{side:'S',entry:1.1,exit:1.102,pips:-20,pnl:-20,xt:1700090000,why:'SL'});document.querySelector('#m56 [data-src=rp]').click()"); pg.wait_for_timeout(300)
@@ -48,17 +52,19 @@ with sync_playwright() as p:
     pg.evaluate("MT5.pos=[{ticket:1,symbol:MT5S(SYM),side:'B',lots:0.1,price:1.1000,sl:1.0950,tp:1.11,profit:-5,current:1.0995},{ticket:2,symbol:MT5S(SYM),side:'B',lots:0.2,price:1.1000,sl:1.1010,tp:1.12,profit:20,current:1.1010},{ticket:3,symbol:'GBPUSD',side:'S',lots:0.1,price:1.25,sl:0,tp:0,profit:3,current:1.2497}]")
     ex=pg.evaluate("m57Exposure(MT5.pos,10000)")
     ok(abs(ex['risk']-(0.0050*(-5/(1.0995-1.1000))))<0.01 and ex['noSL']==1 and ex['lock']>0,f"exposure: risk={ex['risk']:.2f}, noSL={ex['noSL']}, locked={ex['lock']:.2f}")
-    pg.evaluate("window.__cfg={sltp:{enabled:false},trade:{enabled:false,tfs:{h1:false}},rules:{enabled:true,max_open_on:true,max_open:5,daily_loss_on:true,daily_loss_pct:5,max_risk_on:true,max_risk_pct:2,apply_manual:false},manage:{enabled:false,be_on:true,be_mode:'pips',be_val:20,be_lock:1,tr_on:false,tr_mode:'pips',tr_start:30,tr_dist:15,tr_step:1,tr_after_be:true,symbols:'',notify:true}};window.__posts=[];window.mtPost=async(p,b)=>{window.__posts.push([p,JSON.parse(JSON.stringify(b))]);return {ok:1}};0")
+    pg.evaluate("window.__cfg={sltp:{enabled:false},trade:{enabled:false,tfs:{h1:false}},rules:{enabled:true,max_open_on:true,max_open:5,daily_loss_on:true,daily_loss_pct:5,weekly_on:false,weekly_pct:5,streak_on:false,streak_n:3,max_risk_on:true,max_risk_pct:2,apply_manual:false},manage:{enabled:false,be_on:true,be_mode:'pips',be_val:20,be_lock:1,tr_on:false,tr_mode:'pips',tr_start:30,tr_dist:15,tr_step:1,tr_after_be:true,symbols:'',notify:true}};window.__posts=[];window.mtPost=async(p,b)=>{window.__posts.push([p,JSON.parse(JSON.stringify(b))]);return {ok:1}};0")
     pg.evaluate("document.querySelector('[data-p=rk]').click()"); pg.wait_for_timeout(700)
     ok(pg.evaluate("getComputedStyle(document.getElementById('m57')).display")=='block','risk center opens from the Risk button')
     ok(pg.evaluate("document.querySelectorAll('#m57 .m56c').length")==4 and '⚠ 1' in pg.inner_text('#m57'),'live dashboard (warns about position without SL)')
-    pg.evaluate("PV=10;document.getElementById('c_bal').value=10000;document.getElementById('c_rk').value=1;document.getElementById('c_sl').value=20;document.getElementById('c_bal').dispatchEvent(new Event('input'))")
+    pg.evaluate("SYMI={vmin:.01,vmax:100,vstep:.01};PV=10;document.getElementById('c_bal').value=10000;document.getElementById('c_rk').value=1;document.getElementById('c_sl').value=20;document.getElementById('c_bal').dispatchEvent(new Event('input'))")
     ok('0.50 lot' in pg.inner_text('#c_out'),'calculator: 1% of 10000 with 20 pip SL = 0.50 lot')
     pg.click('#m57 [data-rk="2"]'); ok('1.00 lot' in pg.inner_text('#c_out'),'risk chip 2% -> 1.00 lot')
     pg.click('#c_save'); pg.wait_for_timeout(300)
     ok(pg.evaluate("document.getElementById('rkp').value")=='2' and pg.evaluate("JSON.parse(localStorage.getItem('fx_rk')).rkp")=='2','calculator saves into the shared risk settings')
+    pg.check('#r_wk');pg.check('#r_ls');pg.fill('#r_n','4');pg.fill('#r_pct','3.5')
     pg.evaluate("document.getElementById('r_mov').value=3;document.getElementById('r_man').checked=true"); pg.click('#r_save'); pg.wait_for_timeout(300)
     po=pg.evaluate("window.__posts[0]")
+    ok(po[1]['rules']['weekly_on'] and po[1]['rules']['weekly_pct']==3.5 and po[1]['rules']['streak_on'] and po[1]['rules']['streak_n']==4,'new limits submitted to the simulated bridge')
     ok(po and po[0]=='/api/auto' and po[1]['rules']['max_open']==3 and po[1]['rules']['apply_manual'] and 'sltp' in po[1] and 'trade' in po[1],'rules saved with the FULL config (sltp/trade preserved)')
     ok(pg.evaluate("!!document.getElementById('g_on')&&!!document.getElementById('g_bem')&&!!document.getElementById('g_trd')"),'auto-management settings visible in risk center')
     pg.evaluate("window.__posts.length=0;document.getElementById('g_on').checked=true;document.getElementById('g_bem').value='rr';document.getElementById('g_bev').value=0.8;document.getElementById('g_tr').checked=true;document.getElementById('g_trd').value=12;document.getElementById('g_sy').value='EURUSD, XAUUSD'"); pg.click('#g_save'); pg.wait_for_timeout(300)

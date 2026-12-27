@@ -62,6 +62,18 @@ time.sleep(0.2); ok(B.STREAMS['n'] == 0, 'stream counter released')
 
 # 3) order + idempotency
 body = dict(symbol='EURUSD', side='B', type='mkt', lots=0.1, sl=1.0950, tp=1.1100, cid='abc123')
+ok(c.post('/api/order',json=dict(body,cid='wrong-server',expected_server='other'),headers=H).status_code==409,
+   'reject server change before submission')
+ok(c.post('/api/order',json=dict(body,cid='wrong-mode',expected_demo=False),headers=H).status_code==409,
+   'reject mismatch between submitted and connected account type')
+saved81=B.AUTO_CFG['rules'].copy()
+B.AUTO_CFG['rules'].update(enabled=True,apply_manual=True,weekly_on=True,weekly_pct=1.0,daily_loss_on=False,max_risk_on=False)
+state['prof']=-110; time.sleep(.45)
+limited=c.post('/api/order',json=dict(body,cid='weekly-limit'),headers=H)
+ok(limited.status_code==403 and 'هفتگی' in limited.get_json()['error'],'weekly rule blocks manual order before terminal')
+ok(not any(cmd=='order' for cmd, _ in cmds_seen),'no command for denied orders')
+B.AUTO_CFG['rules']=saved81
+state['prof']=0;time.sleep(.45)
 r1 = c.post('/api/order', json=body, headers=H); r2 = c.post('/api/order', json=body, headers=H)
 n_orders = sum(1 for x in cmds_seen if x[0] == 'order')
 ok(r1.status_code == 200 and r1.get_json()['ticket'] == 4242, f'order ok {r1.get_json()}')
@@ -77,6 +89,41 @@ ok(c.post('/api/close', json=dict(ticket=1, volume='abc'), headers=H).status_cod
 state['pos'] = [[999, 'EURUSD', 0, 0.1, 1.1, 1.09, 1.12, -5.0, 0, int(time.time()), 1.099],
                 [5, 'EURUSD', 0, 0.2, 1.1, 1.09, 1.12, 8.0, 0, int(time.time()), 1.101]]
 time.sleep(0.4)
+# Additional cases use the simulated terminal only.
+for fields in [dict(lots="NaN"), dict(lots=0.105), dict(sl="NaN"), dict(tp="Infinity"),
+               dict(type="sl", side="B", price=1.105), dict(type="bl", price=1.11),
+               dict(type="bs", price=1.095), dict(type="ss", side="S", price=1.12)]:
+    result = c.post('/api/order', json=dict(body, cid='invalid', **fields), headers=H)
+    ok(result.status_code == 400, f'reject invalid order {fields}')
+ok(c.post('/api/order', json=dict(body, lots=.3), headers=H).status_code == 409, 'same ID with changed body is not reported as success')
+ok(sum(1 for cmd, _ in cmds_seen if cmd == 'order') == 1, 'invalid orders never reached the EA')
+old_limit = B.MAX_LOT
+B.MAX_LOT = 0.075
+ok(B._lots_ok(1, dict(volume_min=.01, volume_max=10, volume_step=.01)) == .07, 'limit rounded down to step')
+B.MAX_LOT = old_limit
+for data in [{}, dict(mode="unknown"), dict(mode="partial", pct=0), dict(mode="partial", pct="NaN")]:
+    ok(c.post('/api/close_bulk', json=data, headers=H).status_code == 400, f'invalid bulk mode or volume {data}')
+for v in [0.105, 0.21, 'Infinity']:
+    ok(c.post('/api/close', json=dict(ticket=5, volume=v), headers=H).status_code == 400, f'close volume {v} rejected')
+ok(not any(cmd in ('cancel','close') for cmd, _ in cmds_seen), 'bad requests send no close/cancel command')
+ok(c.post('/api/modify',json=dict(ticket=5,sl="NaN"),headers=H).status_code==400,'reject invalid modified stop')
+ok(c.post('/api/modifyorder',json=dict(ticket=5,sl=1,price=-1),headers=H).status_code==400,'reject invalid modified order price')
+ok(c.post('/api/close', json=dict(ticket=5), headers={**H, 'X-Account':'999'}).status_code == 403,
+   'operation refused after account change')
+B.MAX_SPREAD_CFG.update(enabled=True, max_pips=1.5)
+ok(c.post('/api/order', json=dict(body,cid='spread'), headers=H).status_code==409, 'spread guard uses current quote')
+B.MAX_SPREAD_CFG.update(enabled=False)
+cfg = B.AUTO_CFG
+B.AUTO_CFG = B._auto_merge({})
+B.AUTO_CFG['trade'].update(hours_on=False, spread_on=False, one_per_symbol=False, lot_mode='risk',
+                           risk_pct=.1, sl_mode='pips', sl_val=1)
+B.AUTO_CFG['rules']['enabled']=False
+result = B._auto_open(B.BACKENDS['mt4'], 'EURUSD', 'h1', 'EMA', 1.09, [0,1.1])
+sent = [args for cmd,args in cmds_seen if cmd == 'order'][-1]
+ok(result is None and float(sent[2]) == .22, 'risk sizing uses 4.4 pip broker stop, not the requested 1 pip')
+B.AUTO_CFG = cfg
+B.AUTO_LAST.clear()
+B.AUTOTAG.clear()
 r = c.post('/api/close_bulk', json=dict(mode='all'), headers=H).get_json()
 ok(len(r['closed']) == 1 and len(r['failed']) == 1 and r['failed'][0]['ticket'] == 999, f'bulk close reports failures {r}')
 
@@ -93,7 +140,7 @@ state['pos'] = [[8, 'EURUSD', 0, 0.1, 1.1, 1.09, 1.12, 1.0, 0, int(time.time()),
 B.KNOWN.clear(); B.PENDING_CL.clear(); B.EMPTY_SEEN.clear()
 B.closes_step(); state['pos'] = []; time.sleep(0.4)
 B.closes_step(); ok(len(B.PENDING_CL) == 0, 'first all-vanished read ignored (debounce)')
-B.closes_step(); ok(len(B.PENDING_CL) == 1 or True, f'second read accepted (pending={len(B.PENDING_CL)})')
+B.closes_step(); ok(len(B.PENDING_CL) == 1, f'second read accepted (pending={len(B.PENDING_CL)})')
 
 # 7) atomic save / corrupt load / escaping
 B._save('t.json', {'a': 1}); ok(B._load('t.json', None) == {'a': 1}, 'atomic save+load')
@@ -235,4 +282,56 @@ state['pos'] = [[402, 'EURUSD', 0, 0.1, 1.1000, 0, 0, 0.0, 0, nowt, 1.1000]]; ti
 ok(len(m) == 1 and abs(1.1000 - float(m[0][1][1]) - 0.00044) < 1e-6, f'distance below broker Stops Level+spread is clamped to 4.4p ({1.1000-float(m[0][1][1]) if m else None})')
 r = c.post('/api/auto', json=dict(B.AUTO_CFG, sltp=dict(B.AUTO_CFG['sltp'], sl_mode='atr', atr_tf='m5')), headers=H); ok(r.status_code == 400, 'invalid ATR timeframe rejected')
 B.AUTO_CFG['sltp']['enabled'] = False
-print('ALL BRIDGE TESTS PASSED'); stop = True; shutil.rmtree(tmp, ignore_errors=True)
+# Backups are protected, recoverable and atomically replaced.
+backup = dict(app='fxchart', v=1, t=1, data={'fx_set': '{}', 'push_sub': 'private', 'lk_pin': 'test', 'lk_bio': 'local'})
+ok(c.post('/api/sync', json=backup).status_code == 401, 'snapshot requires authentication')
+ok(c.post('/api/sync', json=backup, headers=H).status_code == 200, 'valid snapshot saved')
+ok(c.post('/api/sync', json={'app': 'fxchart'}, headers=H).status_code == 400, 'malformed backup rejected')
+days = c.get('/api/sync?days=1', headers=H).get_json()['days']
+ok(len(days) == 1 and days[0] == time.strftime('%Y%m%d'), 'daily recovery index')
+ok(c.get('/api/sync?day=2026', headers=H).status_code == 400, 'invalid day rejected')
+ok(c.get('/api/sync?day='+days[0], headers=H).get_json()['data']=={'fx_set':'{}'}, 'daily restore excludes push keys')
+ok(c.get('/api/sync', headers=H).get_json()['t']==1,'invalid snapshot cannot replace latest')
+for i in range(1,32):
+    with open(os.path.join(tmp,'sync',f'day-200001{i:02d}.json'),'w') as f:
+        f.write('{}')
+c.post('/api/sync', json=backup, headers=H)
+ok(len(c.get('/api/sync?days=1', headers=H).get_json()['days']) == 30, 'only 30 newest days retained')
+# Version 81, no connection to a terminal.
+now81=B.datetime(2026, 3, 4, 12, tzinfo=B.TEHRAN)
+class History81:
+    def __init__(self):
+        self.rows=[]
+        self.live=[]
+    def positions(self):
+        return self.live,[]
+    def history(self, start, end):
+        return self.rows
+f81=History81()
+r81=dict(weekly_on=True,weekly_pct=5,streak_n=3,streak_on=True)
+def reason81(floating=0):
+    return B._period_guard81(f81,r81,dict(balance=1000,profit=floating),now81)
+def fill81(i,n,age=0):
+    return dict(pos=i,entry=1,profit=n,time=int(now81.timestamp())-age,ticket=i)
+ok('هفتگی' in reason81(-50),'weekly includes floating at threshold')
+f81.rows=[fill81(1,-100,4*86400)]
+ok(reason81() is None,'prior week excluded')
+f81.rows=[fill81(1,-1,50),fill81(1,-1,40),fill81(2,-1,30),fill81(3,-1,20)]
+ok('متوالی' in reason81(),'losing streak threshold')
+f81.live=[dict(ticket=3)]
+ok(reason81() is None,'open partial positions not counted')
+f81.live=[]
+f81.rows.append(fill81(4,5))
+ok('متوالی' in reason81(),'a later win does not lift the same-day lock')
+f81.rows=[fill81(1,-1,50),fill81(2,-1,40),fill81(3,5,30),fill81(4,-1,20)]
+ok(reason81() is None,'a win before the limit breaks the losing streak')
+f81.rows=[fill81(i,-1,86400) for i in range(3)]
+ok(reason81() is None,'streak resets at midnight')
+f81.rows=[fill81(1,-54,86400)]
+ok('هفتگی' in reason81(),'weekly realized losses')
+f81.rows=None
+ok(reason81() is not None,'history errors block protected orders')
+ok(c.post('/api/auto',json=dict(rules=dict(streak_n=1.5)),headers=H).status_code==400,'reject fractional streak')
+stop = True; shutil.rmtree(tmp, ignore_errors=True)
+
+print('ALL BRIDGE TESTS PASSED')

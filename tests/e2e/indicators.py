@@ -2,25 +2,23 @@
 import os
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
+from browser_fixture import load_app, launch
 errs=[]; bad=[]
 def ok(c,m):
     print(('PASS ' if c else 'FAIL ')+m)
     if not c: bad.append(m)
 def newpage(b):
-    pg=b.new_page(viewport={'width':390,'height':844})
-    pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg=b.new_page(service_workers="block",viewport={'width':390,'height':844})
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
     pg.on('console',lambda m: errs.append('console:'+m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None)
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1200); return pg
+    load_app(pg); pg.wait_for_timeout(1200); return pg
 def jc(pg,sel): pg.evaluate('s=>document.querySelector(s).click()',sel)
 def add(pg,key,ok_btn=True):
     pg.fill('#ixq',key if key!='ma' else 'Moving'); pg.wait_for_timeout(60)
     pg.click(f'#ixbody [data-b="{key}"]'); pg.wait_for_timeout(60)
     if ok_btn: pg.click('#dok'); pg.wait_for_timeout(80)
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=newpage(b)
+    b=launch(p); pg=newpage(b)
     ok(pg.evaluate("!!document.getElementById('ixpanel')"),'indicator panel built')
     pg.click('[data-p=ma]'); pg.wait_for_timeout(200)
     ok(pg.evaluate("document.getElementById('ma').classList.contains('show')"),'panel opens')
@@ -41,7 +39,7 @@ with sync_playwright() as p:
         jc(pg,f'#ixbody [data-b="{k}"]'); pg.wait_for_timeout(30); jc(pg,'#dok'); pg.wait_for_timeout(40)
     on=pg.evaluate("Object.keys(IND)")
     ok(set(keys)<=set(on),f'all {len(keys)} indicators added ({sorted(set(keys)-set(on))})')
-    empty=pg.evaluate("Object.keys(IND).filter(k=>{const x=IND[k],df=DEFS[k];return !(x.ser[0].data&&x.ser[0].data.length)&&k!=='ichi'}).map(k=>k)")
+    empty=pg.evaluate("Object.keys(IND).filter(k=>{const x=IND[k],df=DEFS[k];if(k==='apivot')return !x.pv?.some(p=>Number.isFinite(p.p));return !(x.ser[0].data&&x.ser[0].data.length)&&k!=='ichi'}).map(k=>k)")
     ok(empty==[],f'every indicator produced data ({empty})')
     hist=pg.evaluate("IND.osma.ser[0].data.slice(-3).every(d=>d.color)&&IND.ao.ser[0].data.slice(-3).every(d=>/^#/.test(d.color))&&IND.vol.ser[0].data.length>100")
     ok(hist,'histogram colors + volume data')

@@ -2,17 +2,15 @@
 import os,re
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
+from browser_fixture import load_app, launch
 errs=[];bad=[]
 def ok(c,m):
     print(('PASS ' if c else 'FAIL ')+m)
     if not c: bad.append(m)
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={'width':390,'height':844})
-    pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1200)
+    b=launch(p); pg=b.new_page(service_workers="block",viewport={'width':390,'height':844})
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
+    load_app(pg); pg.wait_for_timeout(1200)
     ok(pg.evaluate("[catOfSym('EURUSD'),catOfSym('XAUUSD'),catOfSym('BTCUSD'),catOfSym('US30'),catOfSym('USOIL'),catOfSym('GBPJPY'),catOfSym('NAS100'),catOfSym('FOO')].join()")=='فارکس,فلزات,کریپتو,شاخص,انرژی,فارکس,شاخص,سایر','auto categories')
     pg.click('#symb'); pg.wait_for_timeout(300)
     ok(pg.evaluate("getComputedStyle(document.getElementById('m55')).display")=='block','symbols sheet opens from the symbol button')

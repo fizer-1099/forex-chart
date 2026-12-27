@@ -4,6 +4,7 @@
 - پیش‌فرض: فقط حساب دمو. حساب واقعی فقط با ALLOW_REAL=1.
 - پلتفرم با متغیر MT_PLATFORM انتخاب می‌شود: mt5 (پیش‌فرض) یا mt4 (با اکسپرت FxBridge.mq4).
 """
+import math
 import os, re, time, hmac, hashlib, html, logging, threading, uuid, json as _json, urllib.request, urllib.error
 from logging.handlers import RotatingFileHandler
 import xml.etree.ElementTree as ET
@@ -11,7 +12,7 @@ from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from flask import Flask, request, jsonify, has_request_context, Response, send_from_directory, abort, make_response
 from flask_cors import CORS
-from backends import BErr, make_backend
+from backends import BErr, make_backend, checked_volume
 
 _LOG_DIR = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("fxbridge")
@@ -41,6 +42,8 @@ def H(x):
 
 TOKEN = os.environ.get("BRIDGE_TOKEN", "")
 MAX_LOT = float(os.environ.get("MAX_LOT", "0.1"))
+if not math.isfinite(MAX_LOT) or MAX_LOT <= 0:
+    raise SystemExit("MAX_LOT باید عددی مثبت باشد")
 ALLOW_REAL = os.environ.get("ALLOW_REAL", "0") == "1"
 UTC_OFFSET_H = os.environ.get("MT5_UTC_OFFSET")  # اختلاف ساعت سرور بروکر با UTC (ساعت)
 PORT = int(os.environ.get("BRIDGE_PORT", "8787"))
@@ -50,7 +53,7 @@ if len(TOKEN) < 24 or TOKEN.startswith("PUT_A_LONG"):
     raise SystemExit("BRIDGE_TOKEN باید حداقل ۲۴ کاراکتر باشد و مقدار نمونه نباشد")
 # کلید فقط‌خواندنی برای SSE: توکن اصلی (که اجازه معامله دارد) هیچ‌وقت داخل URL نمی‌رود
 STREAM_KEY = hmac.new(TOKEN.encode(), b"fxbridge-stream-v1", hashlib.sha256).hexdigest()[:40]
-STREAM_ALLOW_TOKEN = os.environ.get("STREAM_ALLOW_TOKEN", "1") == "1"  # سازگاری با اپ قدیمی؛ بعد از به‌روزرسانی اپ 0 کنید
+STREAM_ALLOW_TOKEN = os.environ.get("STREAM_ALLOW_TOKEN", "0") == "1"  # سازگاری با اپ قدیمی؛ بعد از به‌روزرسانی اپ 0 کنید
 
 # هر دو پلتفرم می‌توانند همزمان فعال باشند؛ اپ با هدر X-Platform یکی را انتخاب می‌کند
 BACKENDS = {}
@@ -86,7 +89,7 @@ class _Proxy:
 BE = _Proxy()
 
 app = Flask(__name__)
-CORS(app, allow_headers=["X-Token", "Content-Type", "X-Platform"])
+CORS(app, allow_headers=["X-Token", "Content-Type", "X-Platform", "X-Account"])
 
 
 @app.errorhandler(BErr)
@@ -154,6 +157,10 @@ def guard():
     a = BE.account()
     if a is None:
         return f"{BE.name} آماده نیست"
+    if has_request_context():
+        expected = request.headers.get("X-Account")
+        if expected and expected != str(a["login"]):
+            return "حساب متاتریدر تغییر کرده است. دوباره متصل شوید"
     if not a["algo"]:
         return BE.algo_hint
     if not a["demo"] and not ALLOW_REAL:
@@ -184,7 +191,7 @@ def ea_result():
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = next((d for d in (os.environ.get("APP_DIR"), os.path.join(HERE, "app"), os.path.join(HERE, "..", "app"))
                 if d and os.path.isfile(os.path.join(d, "index.html"))), None)
-WEB_FILES = {"index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "lw.js", "config.js"}
+WEB_FILES = {"index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "lw.js", "pro81.js", "config.js", "LICENSE-lightweight-charts.txt"}
 LW_URLS = ("https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
            "https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js")
 
@@ -271,7 +278,7 @@ def _pos_payload(b):
     if a is None:
         raise BErr(f"{b.name} آماده نیست", 503)
     pf = b.name.lower()
-    return dict(positions=ps, orders=os_, balance=a["balance"], equity=a["equity"], profit=a["profit"],
+    return dict(positions=ps, orders=os_, login=a["login"], server=a["server"], balance=a["balance"], equity=a["equity"], profit=a["profit"],
                 free=a["free"], margin=a["margin"], level=a["level"],
                 trails=[dict(ticket=t["ticket"], dist=t["dist"]) for t in TRAILS if t["pf"] == pf])
 
@@ -348,28 +355,45 @@ def _dedupe(cid):
 @app.post("/api/order")
 def order():
     d = request.get_json(force=True) or {}
-    cid = str(d.get("cid") or "")[:64]
+    if not isinstance(d, dict):
+        return jsonify(error="درخواست نامعتبر"), 400
+    raw_id = str(d.get("cid") or "")
+    if len(raw_id) > 64:
+        return jsonify(error="شناسه سفارش طولانی است"), 400
+    cid = (BE.name, request.headers.get("X-Account"), raw_id) if raw_id else None
     with ORDER_LOCK:
         hit = _dedupe(cid)
         if hit:
+            if hit[2] != d:
+                return jsonify(error="سفارش با همین شناسه و مشخصات دیگری ثبت شده است"), 409
             return jsonify(dict(hit[1], duplicate=True))
         resp = make_response(_order_locked(d))
         if cid and resp.status_code == 200:
-            ORDER_SEEN[cid] = (time.time(), resp.get_json())
+            ORDER_SEEN[cid] = (time.time(), resp.get_json(), d)
         return resp
+
+
+def _number(value):
+    if isinstance(value, bool):
+        raise BErr("عدد نامعتبر است", 400)
+    number = float(value)
+    if not math.isfinite(number):
+        raise BErr("عدد نامعتبر است", 400)
+    return number
 
 
 def _order_locked(d):
     g = guard()
-    _sp_err = _check_spread_guard(d.get("symbol"))
-    if _sp_err:
-        return jsonify(error=_sp_err), 409
     if g:
         return jsonify(error=g), 403
     sym, side, typ = d["symbol"], d["side"], d.get("type", "mkt")
-    if side not in ("B", "S"):
-        return jsonify(error="جهت معامله نامعتبر"), 400
-    lots, sl, tp = float(d["lots"]), float(d.get("sl") or 0), float(d.get("tp") or 0)
+    if not isinstance(sym, str) or not sym.strip() or side not in ("B", "S"):
+        return jsonify(error="نماد یا جهت معامله نامعتبر"), 400
+    if typ not in ("mkt", "bl", "sl", "bs", "ss") or (typ != "mkt" and typ[0].upper() != side):
+        return jsonify(error="نوع سفارش با جهت معامله سازگار نیست"), 400
+    lots, sl, tp = _number(d["lots"]), _number(d.get("sl") or 0), _number(d.get("tp") or 0)
+    if tp < 0:
+        return jsonify(error="حد سود نامعتبر است"), 400
     if lots <= 0:
         return jsonify(error="حجم باید بیشتر از صفر باشد"), 400
     info = BE.symbol_info(sym)
@@ -379,18 +403,18 @@ def _order_locked(d):
         return jsonify(error="حد ضرر (SL) الزامی است"), 400
     if lots > MAX_LOT:
         return jsonify(error=f"حجم بیشتر از سقف MAX_LOT={MAX_LOT} است"), 400
-    step = info["volume_step"] or 0.01
-    dec = 3 if step < 0.01 else 2
-    lots = round(round(lots / step) * step, dec)
-    if lots < info["volume_min"] or lots > info["volume_max"]:
-        return jsonify(error="حجم نامعتبر"), 400
+    lots = checked_volume(lots, info["volume_step"] or 0.01, info["volume_min"], min(info["volume_max"], MAX_LOT))
     t = BE.tick(sym)
     if t is None:
         return jsonify(error="قیمت نماد در دسترس نیست"), 503
+    spread_error = _check_spread_guard(sym, info, t)
+    if spread_error:
+        return jsonify(error=spread_error), 409
     if typ != "mkt":
-        if typ not in ("bl", "sl", "bs", "ss"):
-            return jsonify(error="نوع سفارش نامعتبر"), 400
-        price = float(d["price"])
+        price = _number(d["price"])
+        market = t["ask"] if side == "B" else t["bid"]
+        if price <= 0 or not (price < market if typ in ("bl", "ss") else price > market):
+            return jsonify(error="قیمت سفارش نسبت به بازار در سمت اشتباه است"), 400
     else:
         price = t["ask"] if side == "B" else t["bid"]
     if (side == "B" and sl >= price) or (side == "S" and sl <= price):
@@ -400,6 +424,14 @@ def _order_locked(d):
         return jsonify(error="قوانین ریسک: " + why), 403
     if tp and ((side == "B" and tp <= price) or (side == "S" and tp >= price)):
         return jsonify(error="TP در سمت اشتباه است"), 400
+    # History may take several seconds. Check the same terminal again before submission.
+    problem = guard()
+    if problem:
+        return jsonify(error=problem), 403
+    current = BE.account()
+    if (not current or ("expected_demo" in d and bool(current.get("demo")) != d["expected_demo"])
+            or ("expected_server" in d and current.get("server") != d["expected_server"])):
+        return jsonify(error="حساب یا نوع حساب تغییر کرده است. دوباره متصل شوید"), 409
     res = BE.order(sym, side, typ, lots, price, sl, tp)
     log.info("order %s %s %s lots=%s sl=%s tp=%s -> %s", sym, side, typ, lots, sl, tp, res)
     return jsonify(res)
@@ -411,7 +443,9 @@ def modify():
     if g:
         return jsonify(error=g), 403
     d = request.get_json(force=True)
-    sl, tp = float(d.get("sl") or 0), float(d.get("tp") or 0)
+    sl, tp = _number(d.get("sl") or 0), _number(d.get("tp") or 0)
+    if tp < 0:
+        return jsonify(error="حد سود نامعتبر است"), 400
     if sl <= 0:
         return jsonify(error="حد ضرر (SL) الزامی است"), 400
     return jsonify(BE.modify(int(d["ticket"]), sl, tp))
@@ -426,7 +460,7 @@ def close():
     k = (BE.name.lower(), int(d["ticket"]))
     vol = d.get("volume")
     if vol is not None:
-        vol = float(vol)
+        vol = _number(vol)
         if not vol > 0:
             return jsonify(error="حجم بستن نامعتبر است"), 400
     MANUAL[k] = time.time()  # بستن دستی از اپ؛ در پیام تلگرام «دستی» نوشته می‌شود
@@ -438,28 +472,21 @@ def close():
 
 
 
-def _check_spread_guard(sym):
+def _check_spread_guard(sym, info, tick):
     if not MAX_SPREAD_CFG.get("enabled"):
         return None
-    s_up = str(sym or "").upper()
-    lim = MAX_SPREAD_CFG.get("by_symbol", {}).get(s_up)
-    if not lim or lim <= 0:
-        lim = float(MAX_SPREAD_CFG.get("max_pips") or 0)
-    if lim <= 0:
+    limit = MAX_SPREAD_CFG.get("by_symbol", {}).get(sym.upper()) or MAX_SPREAD_CFG.get("max_pips")
+    if not limit or limit <= 0:
         return None
-    try:
-        info = BE.symbol_info(sym)
-        if not info:
-            return None
-        pip_sz = _pipsize(info) or 0.0001
-        sp_pts = float(info.get("spread") or 0)
-        pt = float(info.get("point") or (10 ** (-int(info.get("digits") or 5))))
-        sp_pips = (sp_pts * pt) / pip_sz
-        if sp_pips > lim:
-            return f"اسپرد فعلی ({sp_pips:.1f} پیپ) از سقف مجاز ({lim:.1f} پیپ) بیشتر است"
-    except Exception:
-        pass
+    # MT4 caches the symbol specifications, so use the execution quote for the spread.
+    bid, ask = tick.get("bid"), tick.get("ask")
+    if not bid or not ask or not (math.isfinite(ask) and math.isfinite(bid) and 0 < bid <= ask):
+        return "قیمت معتبر برای بررسی اسپرد موجود نیست"
+    spread = (ask - bid) / _pipsize(info)
+    if spread > limit + 1e-8:
+        return f"اسپرد فعلی ({spread:.1f} پیپ) از سقف مجاز ({limit:.1f} پیپ) بیشتر است"
     return None
+
 
 @app.post("/api/close_bulk")
 def close_bulk():
@@ -467,7 +494,13 @@ def close_bulk():
     if g:
         return jsonify(error=g), 403
     d = request.get_json(force=True) or {}
-    mode = str(d.get("mode") or "all").lower()  # all | winners | losers | partial
+    mode = d.get("mode") if isinstance(d, dict) else None
+    if mode not in ("all", "winners", "losers", "partial"):
+        return jsonify(error="نوع بستن گروهی نامعتبر است"), 400
+    if mode == "partial":
+        pct = _number(d["pct"])
+        if not 0.05 <= pct <= 0.95:
+            return jsonify(error="درصد بستن باید بین ۵ و ۹۵ باشد"), 400
     sym_filter = str(d.get("symbol") or "").strip()
     ps, _ = BE.positions()
     closed, failed = [], []
@@ -481,12 +514,15 @@ def close_bulk():
             continue
         vol = None
         if mode == "partial":
-            pct = max(0.05, min(0.95, float(d.get("pct") or 0.5)))
-            info = BE.symbol_info(p["symbol"]) or {}
+            info = BE.symbol_info(p["symbol"])
+            if not info:
+                failed.append({"ticket": p["ticket"], "error": "مشخصات نماد نامعلوم است"})
+                continue
             step = float(info.get("volume_step") or 0.01)
             vmin = float(info.get("volume_min") or 0.01)
-            vol = round(round((float(p["lots"]) * pct) / step) * step, 3 if step < 0.01 else 2)
-            if vol < vmin or vol >= float(p["lots"]):
+            vol = round(math.floor(float(p["lots"]) * pct / step + 1e-9) * step, 8)
+            if vol < vmin or round(float(p["lots"]) - vol, 8) < vmin:
+                failed.append({"ticket": p["ticket"], "error": "حجم برای بستن جزئی کافی نیست"})
                 continue
         k = (BE.name.lower(), int(p["ticket"]))
         MANUAL[k] = time.time()
@@ -528,31 +564,63 @@ def watch():
     return jsonify(BE.watch([s for s in request.args.get("symbols", "").split(",") if s]))
 
 
+SYNC_LOCK = threading.Lock()
+SYNC_DAY = re.compile(r"day-([0-9]{8})[.]json")
+
+
+def _sync_days(d):
+    if not os.path.isdir(d):
+        return []
+    return sorted((m[1] for n in os.listdir(d) if (m := SYNC_DAY.fullmatch(n))), reverse=True)
+
+
 @app.route("/api/sync", methods=["GET", "POST"])
 def sync():
-    """پشتیبان ترسیم‌ها و تنظیمات اپ (پشت همان X-Token)."""
-    d = os.path.join(HERE, "sync")
-    latest = os.path.join(d, "latest.json")
+    """Authenticated latest snapshot and up to 30 daily recovery points."""
+    directory = os.path.join(HERE, "sync")
     if request.method == "GET":
-        if not os.path.isfile(latest):
-            return jsonify(error="هنوز چیزی روی سرور ذخیره نشده"), 404
-        with open(latest, encoding="utf-8") as f:
-            return Response(f.read(), mimetype="application/json")
-    body = request.get_data(as_text=True)
-    if len(body) > 3_000_000:
+        with SYNC_LOCK:
+            if "days" in request.args:
+                return jsonify(days=_sync_days(directory))
+            day = request.args.get("day")
+            if day is not None and not re.fullmatch(r"[0-9]{8}", day):
+                return jsonify(error="تاریخ نامعتبر"), 400
+            path = os.path.join(directory, f"day-{day}.json" if day else "latest.json")
+            if not os.path.isfile(path):
+                return jsonify(error="نسخه‌ای برای این تاریخ پیدا نشد"), 404
+            with open(path, encoding="utf-8") as f:
+                return Response(f.read(), mimetype="application/json", headers={"Cache-Control": "no-store"})
+    limit = 3_000_000
+    if (request.content_length or 0) > limit:
+        return jsonify(error="too large"), 413
+    body = request.stream.read(limit + 1)
+    if len(body) > limit:
         return jsonify(error="too large"), 413
     try:
-        ok = _json.loads(body)["app"] == "fxchart"
-    except Exception:
-        ok = False
-    if not ok:
+        snapshot = _json.loads(body)
+        _json.dumps(snapshot, allow_nan=False)
+        values = snapshot["data"]
+        if not (snapshot["app"] == "fxchart" and snapshot.get("v", 1) == 1
+                and isinstance(values, dict) and values and all(isinstance(v, str) for v in values.values())):
+            raise ValueError
+        # Older clients included their device-specific Web Push subscription.
+        for key in ("fx_mt5", "td_key", "push_sub", "lk_pin", "lk_bio", "lk_trade81"):
+            values.pop(key, None)
+        if not values:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
         return jsonify(error="bad backup"), 400
-    os.makedirs(d, exist_ok=True)
-    for name in (f"day-{time.strftime('%Y%m%d')}.json", "latest.json"):
-        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-            f.write(body)
-    for old in sorted(n for n in os.listdir(d) if n.startswith("day-"))[:-30]:
-        os.remove(os.path.join(d, old))
+    with SYNC_LOCK:
+        os.makedirs(directory, exist_ok=True)
+        for name in (f"day-{time.strftime('%Y%m%d')}.json", "latest.json"):
+            path = os.path.join(directory, name)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                _json.dump(snapshot, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(path + ".tmp", path)
+        for old in _sync_days(directory)[30:]:
+            os.remove(os.path.join(directory, f"day-{old}.json"))
     return jsonify(ok=True)
 
 
@@ -574,10 +642,13 @@ def modifyorder():
     if g:
         return jsonify(error=g), 403
     d = request.get_json(force=True)
-    sl = float(d.get("sl") or 0)
+    sl = _number(d.get("sl") or 0)
+    price, tp = _number(d["price"]), _number(d.get("tp") or 0)
+    if price <= 0 or tp < 0:
+        return jsonify(error="قیمت یا حد سود نامعتبر است"), 400
     if sl <= 0:
         return jsonify(error="حد ضرر (SL) الزامی است"), 400
-    return jsonify(BE.modify_order(int(d["ticket"]), float(d["price"]), sl, float(d.get("tp") or 0)))
+    return jsonify(BE.modify_order(int(d["ticket"]), price, sl, tp))
 
 
 @app.post("/api/cancel")
@@ -2219,7 +2290,7 @@ AUTO_DEF = dict(
                spread_on=True, max_spread=3.0, spread_sl_pct=15.0,
                trend_on=False, trend_tf="h4", trend_n=200, cooldown_h=4.0, max_day=4.0, invert=False, one_per_symbol=True, tfs=dict(h1=False, h4=True, d1=True, w1=True)),
     rules=dict(enabled=True, max_open_on=True, max_open=5, daily_loss_on=True, daily_loss_pct=5.0, max_risk_on=True,
-               max_risk_pct=2.0, apply_manual=False),
+               max_risk_pct=2.0, apply_manual=False, weekly_on=False, weekly_pct=5.0, streak_on=False, streak_n=3),
     # مدیریت خودکار معامله‌های باز (روی سرور؛ با بسته بودن اپ هم کار می‌کند)
     manage=dict(enabled=False, be_on=True, be_mode="pips", be_val=20.0, be_lock=1.0,
                 tr_on=False, tr_mode="pips", tr_start=30.0, tr_dist=15.0, tr_step=1.0, tr_after_be=True,
@@ -2291,6 +2362,11 @@ def _auto_valid(src):
     if t["trend_tf"] not in ("h1", "h4", "d1", "w1"):
         raise BErr("تایم‌فریم روند نامعتبر است", 400)
     r = c["rules"]
+    num("rules", "weekly_pct", 0.1, 100)
+    num("rules", "streak_n", 1, 100)
+    if not r["streak_n"].is_integer():
+        raise BErr("تعداد زیان باید عدد صحیح باشد", 400)
+    r["streak_n"] = int(r["streak_n"])
     num("rules", "max_open", 1, 500)
     num("rules", "daily_loss_pct", 0.1, 100)
     num("rules", "max_risk_pct", 0.1, 100)
@@ -2325,6 +2401,8 @@ def auto_set():
     for g in AUTO_DEF:  # گروهی که ارسال نشده به‌جای بازگشت به پیش‌فرض، مقدار فعلی را نگه می‌دارد
         if g not in src and g in AUTO_CFG:
             src[g] = AUTO_CFG[g]
+    if isinstance(src.get("rules"), dict):
+        src["rules"] = {**AUTO_CFG["rules"], **src["rules"]}
     c = _auto_valid(src)
     with autolock:
         AUTO_CFG.clear()
@@ -2361,10 +2439,9 @@ def _dist(mode, val, info, lots, sl_dist=None, atr=None):
 
 def _lots_ok(l, info):
     st = info["volume_step"] or 0.01
-    l = int(l / st + 1e-9) * st
-    l = max(l, info["volume_min"])
-    l = min(l, info["volume_max"], MAX_LOT)
-    return round(l, 3 if st < 0.01 else 2)
+    limit = min(l, info["volume_max"], MAX_LOT)
+    value = round(math.floor(limit / st + 1e-9) * st, 8)
+    return value if info["volume_min"] <= value <= min(MAX_LOT, info["volume_max"]) else 0
 
 
 def _day_pnl(b):
@@ -2376,16 +2453,65 @@ def _day_pnl(b):
     return realized, a["profit"], a["balance"]
 
 
+def _period_guard81(b, r, a, now=None):
+    """Use a Tehran Monday week. Count closed positions, not individual exit fills."""
+    if not (r.get("weekly_on") or r.get("streak_on")):
+        return None
+    now = datetime.now(TEHRAN) if now is None else now
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week0 = int((day0 - timedelta(days=day0.weekday())).timestamp())
+    ts = int(now.timestamp())
+    try:
+        deals = b.history(week0, ts+60)
+        realized = 0.0
+        groups = {}
+        for d in deals:
+            if not week0 <= d["time"] <= ts+60:
+                continue
+            net = sum(float(d.get(k, 0)) for k in ("profit", "swap", "comm", "fee"))
+            if not math.isfinite(net):
+                raise ValueError()
+            realized += net
+            row = groups.setdefault(d["pos"], [0.0, 0, 0])
+            row[0] += net
+            if d["entry"] in (1, 2, 3):
+                row[1:] = max((row[1], row[2]), (d["time"], int(d.get("ticket", 0))))
+        if r.get("weekly_on"):
+            start = float(a["balance"]) - realized
+            loss = -realized - float(a["profit"])
+            if not math.isfinite(start) or not math.isfinite(loss) or start <= 0:
+                raise ValueError()
+            if loss >= start * r["weekly_pct"] / 100:
+                return f"سقف ضرر هفتگی {r['weekly_pct']}٪ رسیده است"
+        if r.get("streak_on"):
+            opened = {p.get("identifier") or p["ticket"] for p in b.positions()[0]}
+            rows = sorted((t, ticket, v) for pos, (v, t, ticket) in groups.items()
+                          if pos not in opened and t >= day0.timestamp())
+            losses = 0
+            for _, _, pnl in rows:
+                losses = losses + 1 if pnl < -1e-8 else 0
+                if losses >= r["streak_n"]:
+                    return f"{losses} زیان متوالی، ورود جدید تا نیمه‌شب تهران متوقف است"
+    except Exception:
+        return "بررسی تاریخچه برای محدودیت زیان ممکن نشد. سفارش ارسال نشد"
+    return None
+
+
 def _rules_check(b, sym, lots, sl_dist, info, manual=False):
     r = AUTO_CFG["rules"]
     if not r["enabled"] or (manual and not r["apply_manual"]):
         return None
     a = b.account()
     if a is None:
-        return None
+        return "اطلاعات حساب برای بررسی ریسک در دسترس نیست"
+    guard = _period_guard81(b, r, a)
+    if guard:
+        return guard
     if r["max_open_on"] and len(b.positions()[0]) >= r["max_open"]:
         return f"تعداد معامله‌های باز به سقف {r['max_open']} رسیده است"
-    if r["max_risk_on"] and sl_dist and info["tick_size"]:
+    if r["max_risk_on"] and sl_dist:
+        if not (info["tick_size"] > 0 and info["tick_value"] > 0):
+            return "ارزش تیک برای محاسبه ریسک در دسترس نیست"
         risk = lots * sl_dist / info["tick_size"] * info["tick_value"]
         lim = a["balance"] * r["max_risk_pct"] / 100
         if risk > lim:
@@ -2452,6 +2578,9 @@ def _auto_open(b, sym, tfk, name, level, row):
         side = "B" if side == "S" else "S"
     d = 1 if side == "B" else -1
     price = tk["ask"] if side == "B" else tk["bid"]
+    spread_error = _check_spread_guard(sym, info, tk)
+    if spread_error:
+        return spread_error
     spread = (tk["ask"] - tk["bid"]) / _pipsize(info)
     if t["spread_on"] and t["max_spread"] and spread > t["max_spread"]:
         return f"اسپرد {spread:.1f} پیپ بیشتر از حد مجاز است"
@@ -2466,12 +2595,14 @@ def _auto_open(b, sym, tfk, name, level, row):
     atr = None
     if "atr" in (t["sl_mode"], t["tp_mode"]):
         atr = _atr_price(b, sym, t.get("atr_tf", "h1"), int(t.get("atr_n", 14)))
+    mind = _min_dist(info) * 1.1
     if t["lot_mode"] == "risk":
-        pv = _pipvalue(info)
-        sl_pips = t["sl_val"] * atr / _pipsize(info) if t["sl_mode"] == "atr" else t["sl_val"]
-        if not sl_pips or not pv:
+        # Size against the actual stop, including broker distance and price precision.
+        distance = max(_dist(t["sl_mode"], t["sl_val"], info, 1, None, atr), mind)
+        effective = abs(price - round(price - d * distance, info["digits"]))
+        if not (effective > 0 and info["tick_value"] > 0 and info["tick_size"] > 0):
             return "محاسبه حجم از ریسک ممکن نشد"
-        lots = a["equity"] * t["risk_pct"] / 100 / (sl_pips * pv)
+        lots = a["equity"] * t["risk_pct"] / 100 * info["tick_size"] / (effective * info["tick_value"])
     else:
         lots = t["lot"]
     if t["lot_mode"] == "risk" and lots < info["volume_min"]:
@@ -2479,7 +2610,6 @@ def _auto_open(b, sym, tfk, name, level, row):
     lots = _lots_ok(lots, info)
     if lots <= 0:
         return "حجم نامعتبر"
-    mind = _min_dist(info) * 1.1
     sl_dist = max(_dist(t["sl_mode"], t["sl_val"], info, lots, None, atr), mind)
     tp_dist = max(_dist(t["tp_mode"], t["tp_val"], info, lots, sl_dist, atr), mind) if t["tp_val"] > 0 else 0
     if sl_dist <= 0:

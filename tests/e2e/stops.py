@@ -2,18 +2,16 @@
 import os,re
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
+from browser_fixture import load_app, launch
 SETUP=re.search(r'SETUP="""(.*?)"""',open(os.path.join(HERE,'trade_shot.py'),encoding='utf-8').read(),re.S).group(1)
 errs=[];bad=[]
 def ok(c,m):
     print(('PASS ' if c else 'FAIL ')+m)
     if not c: bad.append(m)
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={'width':390,'height':844})
-    pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1200)
+    b=launch(p); pg=b.new_page(service_workers="block",viewport={'width':390,'height':844})
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
+    load_app(pg); pg.wait_for_timeout(1200)
     pg.evaluate(SETUP)
     pg.evaluate("window.__calls=[];window.confirm=()=>true;window.alert=()=>{};window.mt=async(p,b)=>{window.__calls.push([p,JSON.parse(JSON.stringify(b||{}))]);return {ticket:9,comment:'ok'}}")
     pg.evaluate("SELT=1001;syncLpos();openTrade()"); pg.wait_for_timeout(500)

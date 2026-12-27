@@ -2,7 +2,7 @@
 import os,re,datetime
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
+from browser_fixture import load_app, launch
 SETUP=re.search(r'SETUP="""(.*?)"""',open(os.path.join(HERE,'trade_shot.py'),encoding='utf-8').read(),re.S).group(1)
 errs=[];bad=[]
 def ok(c,m):
@@ -10,11 +10,9 @@ def ok(c,m):
     if not c: bad.append(m)
 U=lambda s:int(datetime.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={'width':390,'height':844})
-    pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1200)
+    b=launch(p); pg=b.new_page(service_workers="block",viewport={'width':390,'height':844})
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
+    load_app(pg); pg.wait_for_timeout(1200)
     # ---------- دقت محاسبات نجومی ----------
     ref=[('new','2024-01-11T11:57:00Z'),('full','2024-01-25T17:54:00Z'),('new','2024-04-08T18:21:00Z'),('full','2024-09-18T02:34:00Z'),('new','2025-12-20T01:43:00Z'),('full','2025-12-04T23:14:00Z')]
     ev=pg.evaluate("astroEvents(%d,%d)"%(U('2023-12-01T00:00:00Z'),U('2026-04-01T00:00:00Z')))

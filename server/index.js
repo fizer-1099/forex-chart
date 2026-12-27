@@ -51,7 +51,7 @@ function save() {
   if (savingAlerts) { pendingSave = true; return; }
   savingAlerts = true;
   const tmp = FILE + '.tmp';
-  fs.promises.writeFile(tmp, JSON.stringify(alerts), 'utf8')
+  fs.promises.writeFile(tmp, JSON.stringify(alerts), { encoding: 'utf8', mode: 0o600 })
     .then(() => fs.promises.rename(tmp, FILE))   // نوشتن اتمی: وسط ری‌استارت فایل نصفه نمی‌ماند
     .catch(e => log('ذخیره هشدارها ناموفق:', e.message))
     .finally(() => { savingAlerts = false; if (pendingSave) { pendingSave = false; save(); } });
@@ -101,12 +101,14 @@ async function duka(inst, tf, from, to) {
   return d.map(x => [Math.floor(x.timestamp / 1000), x.open, x.high, x.low, x.close]);
 }
 async function binance(sym, tf, from, to) {
-  const iv = BI[tf === 's30' ? 'm1' : tf] || '15m'; let t = +from, out = [];
+  const iv = BI[tf === 's30' ? 'm1' : tf] || '15m';
+  const step = parseInt(iv, 10) * { m: 60000, h: 3600000, d: 86400000 }[iv.slice(-1)];
+  let t = Math.max(+from, +to - 119999 * step), out = [];
   while (t < +to && out.length < 120000) {
     const { ok, status, j: r } = await fetchJson(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${iv}&startTime=${t}&limit=1000`);
     if (!ok) throw new Error('Binance HTTP ' + status + (r && r.msg ? ': ' + r.msg : ''));
     if (!Array.isArray(r) || !r.length) break;
-    for (const k of r) out.push([k[0] / 1000, +k[1], +k[2], +k[3], +k[4]]);
+    for (const k of r) out.push([k[0] / 1000, +k[1], +k[2], +k[3], +k[4], +k[5] || 0]);
     t = r[r.length - 1][0] + 1;
     if (r.length < 1000) break;
   }
@@ -118,7 +120,7 @@ app.get('/api/history', rateLimit('history', 30, 60e3), async (req, res) => {
     if (!TFS.has(tf)) return res.status(400).json({ message: 'تایم‌فریم نامعتبر' });
     let days = Math.min(Math.max(Math.floor(+req.query.days) || 30, 1), 3650);
     if (tf === 's30') days = Math.min(days, 3);
-    if (!BIN[symbol] && !DUKA[symbol]) return res.status(404).json({ message: 'symbol not supported' });
+    if (!Object.hasOwn(BIN, symbol) && !Object.hasOwn(DUKA, symbol)) return res.status(404).json({ message: 'symbol not supported' });
     const key = `${symbol}|${tf}|${days}`, hit = cache.get(key);
     if (hit && Date.now() - hit.t < 300000) return res.json(hit.rows);
     let job = inflight.get(key);
@@ -158,7 +160,12 @@ app.get('/api/price', rateLimit('price', 120, 60e3), async (req, res) => {
 // ---------- هشدارهای قیمتی ----------
 app.post('/api/alerts', rateLimit('alerts', 30, 60e3), (req, res) => {
   const { id, sub, symbol, price, ref, tgToken, tgChatId } = req.body || {};
-  if (!validSym(symbol) || !(+price > 0) || !Number.isFinite(+price) || id == null || String(id).length > 64) return res.status(400).json({ error: 'ورودی نامعتبر' });
+  if (!validSym(symbol) || !(+ref > 0) || !Number.isFinite(+ref) || !(+price > 0) || !Number.isFinite(+price) || id == null || String(id).length > 64) return res.status(400).json({ error: 'ورودی نامعتبر' });
+  const existing = alerts.find(a => a.id === String(id));
+  if (existing) {
+    if (existing.symbol === symbol && existing.price === +price) return res.json({ ok: 1, duplicate: true });
+    return res.status(409).json({ error: 'شناسهٔ هشدار تکراری است' });
+  }
   if (alerts.length >= MAX_ALERTS) return res.status(429).json({ error: 'ظرفیت هشدارهای سرور پر است' });
   if (sub && (typeof sub !== 'object' || typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://'))) return res.status(400).json({ error: 'اشتراک اعلان نامعتبر' });
   alerts.push({ id: String(id), sub: sub || null, symbol, price: +price, up: +price >= +ref, tgToken: tgToken ? String(tgToken).slice(0, 100) : undefined, tgChatId: tgChatId ? String(tgChatId).slice(0, 100) : undefined });
@@ -182,7 +189,7 @@ async function checkAlerts() {
     for (const s of syms) {
       try {
         const j = await tdPrice(s);
-        const p = +j.price; if (!p) continue;
+        const p = +j.price; if (!(p > 0) || !Number.isFinite(p)) continue;
         for (const a of alerts.filter(a => a.symbol === s && (a.up ? p >= a.price : p <= a.price))) {
           alerts = alerts.filter(x => x !== a);   // اول حذف کن تا در خطای ارسال، پیام تکراری نرود
           save();
@@ -317,4 +324,5 @@ app.use((err, req, res, next) => {   // همه‌ی خطاها JSON باشند (
   res.status(err.status || 500).json({ error: err.type === 'entity.too.large' ? 'حجم درخواست زیاد است' : (err.message || 'خطای سرور') });
 });
 
-app.listen(PORT, () => log('server on', PORT));
+const HOST = process.env.HOST || '127.0.0.1';
+export const server = app.listen(Number(PORT), HOST, () => log('server on', HOST, server.address().port));

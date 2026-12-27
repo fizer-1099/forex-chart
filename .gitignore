@@ -13,3 +13,8 @@ server/*.corrupt
 server/*.tmp
 .env
 *.zip
+
+mt5-bridge/sync/
+**/__pycache__/
+*.p12
+*.jks

@@ -6,6 +6,7 @@
   (دریافت کندل، سفارش، بستن، ...) را می‌گیرد و اجرا می‌کند.
 """
 import re
+import math
 import time
 import threading
 import itertools
@@ -16,6 +17,20 @@ class BErr(Exception):
     def __init__(self, msg, code=400):
         super().__init__(msg)
         self.msg, self.code = msg, code
+
+
+def checked_volume(volume, step, minimum, maximum, *, current=None):
+    """Reject off-step lots instead of silently enlarging an order or closing all."""
+    if not all(math.isfinite(x) and x > 0 for x in (volume, step, minimum, maximum)):
+        raise BErr("حجم نامعتبر", 400)
+    if volume > maximum or volume < minimum:
+        raise BErr("حجم خارج از محدوده مجاز است", 400)
+    value = round(round(volume / step) * step, 8)
+    if not math.isclose(value, volume, rel_tol=0, abs_tol=1e-10) or not minimum <= value <= maximum:
+        raise BErr(f"حجم باید مضربی از گام {step} باشد", 400)
+    if current is not None and volume < current and round(current - value, 8) < minimum:
+        raise BErr("حجم باقی‌مانده کمتر از حداقل بروکر می‌شود", 400)
+    return value
 
 
 TFSEC = {"m1": 60, "m2": 120, "m3": 180, "m4": 240, "m5": 300, "m6": 360, "m10": 600, "m12": 720, "m15": 900,
@@ -186,7 +201,7 @@ class Mt5Backend:
         pp, oo = m.positions_get(), m.orders_get()
         if pp is None or oo is None:
             raise BErr("MT5 در دسترس نیست (لیست معامله‌ها خوانده نشد)", 503)
-        ps = [dict(ticket=p.ticket, symbol=p.symbol, side="B" if p.type == m.POSITION_TYPE_BUY else "S",
+        ps = [dict(ticket=p.ticket, identifier=getattr(p, "identifier", p.ticket), symbol=p.symbol, side="B" if p.type == m.POSITION_TYPE_BUY else "S",
                    lots=p.volume, price=p.price_open, sl=p.sl, tp=p.tp, profit=p.profit, current=p.price_current,
                    swap=p.swap, time=p.time - off) for p in pp]
         os_ = [dict(ticket=o.ticket, symbol=o.symbol, type=self.PEND_BACK[o.type][0], side=self.PEND_BACK[o.type][1],
@@ -288,12 +303,10 @@ class Mt5Backend:
             raise BErr("معامله پیدا نشد", 404)
         p = p[0]
         info = m.symbol_info(p.symbol)
-        vol = min(float(volume or p.volume), p.volume)
-        step = info.volume_step or 0.01
-        dec = 3 if step < 0.01 else 2
-        vol = round(round(vol / step) * step, dec)
-        if vol < info.volume_min:
-            raise BErr("حجم نامعتبر", 400)
+        if info is None:
+            raise BErr("مشخصات نماد در دسترس نیست", 503)
+        vol = p.volume if volume is None else checked_volume(
+            volume, info.volume_step or 0.01, info.volume_min, p.volume, current=p.volume)
         t = m.symbol_info_tick(p.symbol)
         if t is None or info is None:
             raise BErr("قیمت نماد در دسترس نیست", 503)
@@ -331,7 +344,9 @@ class Mt5Backend:
         m, off = self.m, self.offset()
         deals = m.history_deals_get(datetime.fromtimestamp(t0 - 2 * 86400), datetime.fromtimestamp(t1 + 2 * 86400))
         out = []
-        for d in (deals or []):
+        if deals is None:
+            raise BErr("تاریخچه متاتریدر در دسترس نیست", 503)
+        for d in deals:
             ts = d.time - off
             if ts < t0 or ts > t1 or d.type not in (m.DEAL_TYPE_BUY, m.DEAL_TYPE_SELL):
                 continue
@@ -587,12 +602,12 @@ class Mt4Backend:
         p = next((p for p in self.st.get("pos", []) if p[0] == ticket), None)
         if not p:
             raise BErr("معامله پیدا نشد", 404)
-        info = self.symbol_info(p[1]) or dict(volume_min=0.01, volume_step=0.01)
-        vol = min(float(volume or p[3]), p[3])
-        step = info["volume_step"] or 0.01
-        vol = round(round(vol / step) * step, 3)
-        if vol < info["volume_min"]:
-            raise BErr("حجم نامعتبر", 400)
+        vol = p[3]
+        if volume is not None:
+            info = self.symbol_info(p[1])
+            if not info:
+                raise BErr("مشخصات نماد در دسترس نیست", 503)
+            vol = checked_volume(volume, info["volume_step"] or 0.01, info["volume_min"], vol, current=vol)
         self._call("close", [ticket, _f(vol)], timeout=40)
         return dict(ticket=ticket, comment="")
 

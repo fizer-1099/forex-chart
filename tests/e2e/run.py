@@ -3,17 +3,16 @@ import json, sys
 from playwright.sync_api import sync_playwright
 import os
 HERE=os.path.dirname(os.path.abspath(__file__))
-APP='file://'+os.path.abspath(os.path.join(HERE,'..','..','app','index.html'))
-errs=[]
-def ok(c,m): print(('PASS ' if c else 'FAIL ')+m); 
+from browser_fixture import load_app, launch
+errs=[];bad=[]
+def ok(c,m):
+    print(('PASS ' if c else 'FAIL ')+m)
+    if not c: bad.append(m) 
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={'width':390,'height':844}); 
-    pg.on('pageerror',lambda e:errs.append(str(e)))
+    b=launch(p); pg=b.new_page(service_workers="block",viewport={'width':390,'height':844}); 
+    pg.on('pageerror',lambda e:errs.append(e.stack or str(e)))
     pg.on('console',lambda m: errs.append('console:'+m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None)
-    pg.route('**/cdnjs.cloudflare.com/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('**/cdn.jsdelivr.net/**',lambda r:r.fulfill(body=open(os.path.join(HERE,'stub_lw.js')).read(),content_type='application/javascript'))
-    pg.route('http*://**',lambda r: r.abort() if 'cdn' not in r.request.url else r.continue_())
-    pg.goto(APP); pg.wait_for_timeout(1500)
+    load_app(pg); pg.wait_for_timeout(1500)
     ok(pg.evaluate("!!document.getElementById('m5panel')"),'m5 panel built')
     pass
     pg.click('[data-p=dr]'); pg.wait_for_timeout(200)
@@ -62,3 +61,4 @@ with sync_playwright() as p:
     ok(pg.evaluate("document.getElementById('errb')&&getComputedStyle(document.getElementById('errb')).display")!='block','no error banner')
     b.close()
 print('PAGE ERRORS:',[e for e in errs if 'net::' not in e][:8])
+raise SystemExit(1 if bad or errs else 0)

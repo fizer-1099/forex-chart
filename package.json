@@ -1,8 +1,9 @@
 {
   "name": "forex-chart-app",
-  "version": "78.0.0",
+  "version": "82.0.0",
   "private": true,
   "dependencies": {
+    "@capgo/capacitor-native-biometric": "6.0.4",
     "@capacitor/core": "^6.0.0",
     "@capacitor/cli": "^6.0.0",
     "@capacitor/android": "^6.0.0",
