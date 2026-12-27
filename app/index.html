@@ -328,7 +328,7 @@ addEventListener('storage',e=>{if(e.key==='lk_pin'||e.key===null){document.getEl
 document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches?.length)TOUCH_AT=0},{capture:true,passive:true}));
 function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
-window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v84): '+m};
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v85): '+m};
 addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
@@ -1605,7 +1605,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=LIVEMODE();SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(rp.on?'Replay · ':'')+(SRCL==='CSV'?'CSV · دادهٔ فایل':real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v84'}
+  SB.textContent=(rp.on?'Replay · ':'')+(SRCL==='CSV'?'CSV · دادهٔ فایل':real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v85'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1960,7 +1960,7 @@ function openSettings(){
 <label class="row"><span class="mut" style="flex:1">پوسته</span><select id="s_theme">${[['auto','خودکار'],['light','روشن'],['dark','تیره'],['oled','مشکی AMOLED']].map(([v,l])=>`<option value="${v}"${(c.theme||'auto')===v?' selected':''}>${l}</option>`).join('')}</select></label>
 <div class="row" style="justify-content:center;margin-top:16px"><button id="s_auto">معامله و SL/TP خودکار…</button></div>
 <div class="row" style="justify-content:center;margin-top:8px"><button id="s_rs">تنظیم به حالت پیش‌فرض</button></div>
-<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v84 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
+<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v85 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
   dl.style.display='block';
   const apply=()=>{try{localStorage.setItem(ws81('fx_set'),JSON.stringify(SET))}catch(e){}
     if(['light','dark','oled'].includes(SET.theme))document.documentElement.dataset.theme=SET.theme;else document.documentElement.removeAttribute('data-theme');
@@ -6555,5 +6555,25 @@ $('chart').append(bar);if(localStorage.getItem(ws81('fx_split')))split(true);
 </script>
 <script src="pro81.js"></script>
 <script src="pro82.js"></script>
+<script>
+/* v85: نوار باریک پایین صفحه برای دکمه‌ها، نشانگر VPS و برگشت به تک چارت */
+(()=>{
+const css=document.createElement('style');css.textContent=`
+#dock85{order:99;flex:0 0 auto;display:flex;align-items:center;gap:5px;direction:ltr;position:relative;z-index:8;padding:2px 6px calc(2px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--grid)}
+#dock85 button{position:static!important;box-shadow:none!important;min-width:0!important;min-height:0!important;width:32px!important;height:26px!important;padding:0!important;margin:0!important;font-size:13px!important;border-radius:8px!important;opacity:1!important}
+#dock85 #chip82,#dock85 #one85{width:auto!important;padding:0 8px!important;font-size:10px!important;white-space:nowrap}
+#dock85 #one85{background:var(--ac);color:#fff;border-color:var(--ac)}
+#dock85 [hidden],#dock85 .off85{display:none!important}`;document.head.append(css);
+const dock=document.createElement('div');dock.id='dock85';document.body.append(dock);
+const btn=(id,text,label,fn)=>{const b=document.createElement('button');b.id=id;b.textContent=text;b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b};
+const two=document.querySelector('#chart button[aria-label="دو چارت"]'),bar=two&&two.parentNode,star=$('star82'),chip=$('chip82');
+if(star)dock.append(star);if(bar){dock.append(...bar.children);bar.remove()}
+const one=btn('one85','▢ تک چارت','برگشت به تک چارت',()=>{window.split81(false);sync()}),gap=document.createElement('span');gap.style.flex='1';dock.append(one,gap);
+if(chip){const t=btn('vps85','📶','نمایش یا مخفی کردن VPS',()=>{localStorage.setItem('fx_vpschip',localStorage.getItem('fx_vpschip')==='0'?'1':'0');sync()});dock.append(chip,t)}
+function sync(){const box=$('second-chart'),multi=$('chart').parentNode.classList.contains('quad81')||!!box&&box.style.display!=='none';one.hidden=!multi;
+  if(chip){const off=localStorage.getItem('fx_vpschip')==='0';chip.classList.toggle('off85',off);$('vps85').style.opacity=off?'.45':'1'}}
+sync();uiEvery(sync,400);
+})();
+</script>
 </body>
 </html>

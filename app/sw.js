@@ -1,7 +1,7 @@
 // Only this app's shell is cached. Never cache requests to the broker or the data API.
 const root=self.registration.scope;
 const prefix='forexchart:'+root+':';
-const cacheName=prefix+'v84';
+const cacheName=prefix+'v85';
 const assets=['./','index.html','lw.js','pro81.js','pro82.js','config.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const urls=new Set(assets.map(path=>new URL(path,root).href));
 self.addEventListener('install',event=>{
