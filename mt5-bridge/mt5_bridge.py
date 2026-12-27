@@ -191,7 +191,7 @@ def ea_result():
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = next((d for d in (os.environ.get("APP_DIR"), os.path.join(HERE, "app"), os.path.join(HERE, "..", "app"))
                 if d and os.path.isfile(os.path.join(d, "index.html"))), None)
-WEB_FILES = {"index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "lw.js", "pro81.js", "config.js", "LICENSE-lightweight-charts.txt"}
+WEB_FILES = {"index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "lw.js", "pro81.js", "pro82.js", "config.js", "LICENSE-lightweight-charts.txt"}
 LW_URLS = ("https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
            "https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js")
 
@@ -432,6 +432,10 @@ def _order_locked(d):
     if (not current or ("expected_demo" in d and bool(current.get("demo")) != d["expected_demo"])
             or ("expected_server" in d and current.get("server") != d["expected_server"])):
         return jsonify(error="حساب یا نوع حساب تغییر کرده است. دوباره متصل شوید"), 409
+    if MAX_SPREAD_CFG.get("enabled") or MAX_SPREAD_CFG.get("quote_seconds"):
+        problem = _check_spread_guard(sym, info, BE.tick(sym) or {})
+        if problem:
+            return jsonify(error=problem),409
     res = BE.order(sym, side, typ, lots, price, sl, tp)
     log.info("order %s %s %s lots=%s sl=%s tp=%s -> %s", sym, side, typ, lots, sl, tp, res)
     return jsonify(res)
@@ -473,6 +477,9 @@ def close():
 
 
 def _check_spread_guard(sym, info, tick):
+    max_age = MAX_SPREAD_CFG.get("quote_seconds", 0)
+    if max_age and not abs(time.time()-float(tick.get("time") or 0)) <= max_age:
+        return "زمان آخرین قیمت ترمینال خارج از محدوده است"
     if not MAX_SPREAD_CFG.get("enabled"):
         return None
     limit = MAX_SPREAD_CFG.get("by_symbol", {}).get(sym.upper()) or MAX_SPREAD_CFG.get("max_pips")
@@ -941,17 +948,29 @@ MAX_SPREAD_CFG = _load("max_spread.json", {"enabled": False, "max_pips": 0.0, "b
 
 @app.get("/api/max_spread")
 def api_get_max_spread():
-    return jsonify(MAX_SPREAD_CFG)
+    return jsonify(**MAX_SPREAD_CFG,version=82)
 
 @app.post("/api/max_spread")
 def api_set_max_spread():
     d = request.get_json(force=True) or {}
-    MAX_SPREAD_CFG["enabled"] = bool(d.get("enabled", MAX_SPREAD_CFG.get("enabled", False)))
-    if "max_pips" in d:
-        MAX_SPREAD_CFG["max_pips"] = max(0.0, float(d["max_pips"] or 0))
+    global MAX_SPREAD_CFG
+    nxt = dict(MAX_SPREAD_CFG)
+    if "enabled" in d:
+        if not isinstance(d["enabled"], bool):
+            raise BErr("وضعیت نامعتبر", 400)
+        nxt["enabled"] = d["enabled"]
+    for field in ("max_pips", "quote_seconds"):
+        if field in d:
+            value = _number(d[field])
+            if not 0 <= value <= (3600 if field=="quote_seconds" else 100000):
+                raise BErr("حد مجاز نامعتبر", 400)
+            nxt[field] = value
     if isinstance(d.get("by_symbol"), dict):
-        MAX_SPREAD_CFG["by_symbol"] = {str(k).upper(): max(0.0, float(v or 0)) for k, v in d["by_symbol"].items()}
-    _save("max_spread.json", MAX_SPREAD_CFG)
+        nxt["by_symbol"] = {str(k).upper():max(0.,_number(v)) for k,v in d["by_symbol"].items()}
+    if nxt.get("enabled") and not (nxt.get("max_pips") or nxt.get("by_symbol")):
+        raise BErr("سقف اسپرد باید مثبت باشد",400)
+    _save("max_spread.json",nxt)
+    MAX_SPREAD_CFG = nxt
     return jsonify(ok=1, cfg=MAX_SPREAD_CFG)
 
 
@@ -2290,7 +2309,7 @@ AUTO_DEF = dict(
                spread_on=True, max_spread=3.0, spread_sl_pct=15.0,
                trend_on=False, trend_tf="h4", trend_n=200, cooldown_h=4.0, max_day=4.0, invert=False, one_per_symbol=True, tfs=dict(h1=False, h4=True, d1=True, w1=True)),
     rules=dict(enabled=True, max_open_on=True, max_open=5, daily_loss_on=True, daily_loss_pct=5.0, max_risk_on=True,
-               max_risk_pct=2.0, apply_manual=False, weekly_on=False, weekly_pct=5.0, streak_on=False, streak_n=3),
+               max_risk_pct=2.0, apply_manual=False, weekly_on=False, weekly_pct=5.0, streak_on=False, streak_n=3, pause_minutes=0),
     # مدیریت خودکار معامله‌های باز (روی سرور؛ با بسته بودن اپ هم کار می‌کند)
     manage=dict(enabled=False, be_on=True, be_mode="pips", be_val=20.0, be_lock=1.0,
                 tr_on=False, tr_mode="pips", tr_start=30.0, tr_dist=15.0, tr_step=1.0, tr_after_be=True,
@@ -2363,6 +2382,7 @@ def _auto_valid(src):
         raise BErr("تایم‌فریم روند نامعتبر است", 400)
     r = c["rules"]
     num("rules", "weekly_pct", 0.1, 100)
+    num("rules", "pause_minutes", 0, 1440)
     num("rules", "streak_n", 1, 100)
     if not r["streak_n"].is_integer():
         raise BErr("تعداد زیان باید عدد صحیح باشد", 400)
@@ -2488,9 +2508,19 @@ def _period_guard81(b, r, a, now=None):
             rows = sorted((t, ticket, v) for pos, (v, t, ticket) in groups.items()
                           if pos not in opened and t >= day0.timestamp())
             losses = 0
-            for _, _, pnl in rows:
+            minutes = r.get("pause_minutes", 0)
+            until = 0
+            for stamp, _, pnl in rows:
+                if stamp < until:
+                    continue
                 losses = losses + 1 if pnl < -1e-8 else 0
                 if losses >= r["streak_n"]:
+                    if minutes:
+                        until = stamp + minutes*60
+                        if ts < until:
+                            return f"توقف پس از زیان پیاپی، {math.ceil((until-ts)/60)} دقیقه تا آزادسازی یا نیمه‌شب تهران"
+                        losses = 0
+                        continue
                     return f"{losses} زیان متوالی، ورود جدید تا نیمه‌شب تهران متوقف است"
     except Exception:
         return "بررسی تاریخچه برای محدودیت زیان ممکن نشد. سفارش ارسال نشد"
@@ -2623,6 +2653,10 @@ def _auto_open(b, sym, tfk, name, level, row):
     sl = round(price - d * sl_dist, dg)
     tp = round(price + d * tp_dist, dg) if tp_dist > 0 else 0
     try:
+        if MAX_SPREAD_CFG.get("enabled") or MAX_SPREAD_CFG.get("quote_seconds"):
+            problem = _check_spread_guard(sym, info, b.tick(sym) or {})
+            if problem:
+                return problem
         r = b.order(sym, side, "mkt", lots, price, sl, tp)
     except BErr as e:
         if e.code == 504:  # نتیجه نامشخص است؛ دوباره وارد نشود
@@ -2732,6 +2766,154 @@ def autosltp_step():
             _tl.be = None
 
 
+# Explicit, in-memory scale-outs. A restart or ambiguous execution must never replay a close.
+TARGETS82 = {}
+TARGET_LOCK82 = threading.RLock()
+
+
+def _owner82(b):
+    a = b.account()
+    if not a:
+        raise BErr("ترمینال قطع است", 503)
+    return (b.name, str(a["login"]), a["server"], bool(a["demo"]))
+
+
+def _position82(b, ticket):
+    return next((p for p in b.positions()[0] if p["ticket"] == ticket), None)
+
+
+def _identity82(p):
+    return [p["symbol"], p["side"], p["time"], p["price"], p.get("identifier", p["ticket"])]
+
+
+def _targets82(p, targets, info, tick):
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 6 or not info or not tick:
+        raise BErr("یک تا شش هدف و قیمت معتبر لازم است", 400)
+    direction = 1 if p["side"] == "B" else -1
+    price = tick["bid" if direction == 1 else "ask"]
+    if not math.isfinite(price) or price <= 0:
+        raise BErr("قیمت نامعتبر", 400)
+    last = max(price*direction, p["price"]*direction)
+    left, total, result = p["lots"], 0, []
+    for line in targets:
+        target, pct = _number(line["price"]), _number(line["pct"])
+        total = round(total+pct, 8)
+        if pct <= 0 or total > 100 or target <= 0 or direction*target <= last:
+            raise BErr("قیمت‌ها باید به ترتیب در سمت سود و مجموع درصد حداکثر ۱۰۰ باشد", 400)
+        if p.get("tp") and direction*(target-p["tp"]) >= -1e-10:
+            raise BErr("هدف پله‌ای باید قبل از TP بروکر باشد", 400)
+        if abs(round(target, info["digits"])-target) > 1e-10:
+            raise BErr("دقت قیمت با نماد سازگار نیست", 400)
+        volume = checked_volume(round(p["lots"]*pct/100, 8), info["volume_step"],
+                                info["volume_min"], left, current=left)
+        if (volume >= left) != (total == 100):
+            raise BErr("درصد خروج با حجم سازگار نیست", 400)
+        result.append(dict(price=target, pct=pct, volume=volume))
+        left, last = round(left-volume, 8), target*direction
+    return result
+
+
+@app.route("/api/targets", methods=["GET", "POST"])
+def targets82():
+    b = _cur()
+    owner = _owner82(b)
+    if request.method == "GET":
+        with TARGET_LOCK82:
+            return jsonify(plans=[p for k,p in TARGETS82.items() if k[:4] == owner])
+    d = request.get_json(force=True)
+    if request.headers.get("X-Account") != owner[1] or d.get("server") != owner[2] or d.get("demo") is not owner[3]:
+        raise BErr("حساب تغییر کرده است", 409)
+    ticket = int(d["ticket"])
+    k = owner+(ticket,)
+    with TARGET_LOCK82:
+        if d.get("action") == "cancel":
+            TARGETS82.pop(k, None)
+            return jsonify(ok=True)
+        if d.get("action") != "arm" or k in TARGETS82:
+            raise BErr("درخواست نامعتبر یا برنامهٔ قبلی هنوز حذف نشده", 409)
+        problem = guard()
+        if problem:
+            raise BErr(problem, 403)
+        p = _position82(b, ticket)
+        if not p or d.get("identity") != _identity82(p) or _number(d["lots"]) != p["lots"]:
+            raise BErr("وضعیت معامله عوض شده است", 409)
+        levels = _targets82(p, d["targets"], b.symbol_info(p["symbol"]), b.tick(p["symbol"]))
+        if _owner82(b) != owner:
+            raise BErr("حساب تغییر کرد", 409)
+        plan = dict(ticket=ticket, identity=_identity82(p), left=p["lots"], levels=levels, state="active")
+        TARGETS82[k] = plan
+        return jsonify(ok=True, plan=plan)
+
+
+def _target_check82(k, plan, b):
+    if plan["state"] == "paused":
+        return
+    if _owner82(b) != k[:4]:
+        plan["state"] = "paused"
+        return
+    p = _position82(b, k[-1])
+    if not p or _identity82(p) != plan["identity"]:
+        plan["state"] = "paused"
+        return
+    if abs(p["lots"]-plan["left"]) > 1e-8:
+        if plan["state"] != "waiting" or time.monotonic() > plan["until"]:
+            plan["state"] = "paused"
+        return
+    plan["state"] = "active"
+    if guard():
+        plan["state"] = "paused"
+        return
+    line = plan["levels"][0]
+    t = b.tick(p["symbol"])
+    if not t or abs(time.time()-t["time"]) > 30 or not 0 < t["bid"] <= t["ask"]:
+        return
+    buy = p["side"] == "B"
+    if (t["bid"] < line["price"] if buy else t["ask"] > line["price"]):
+        return
+    # Invalidate first; no automatic retry after a timeout, rejection or partial execution.
+    plan["state"] = "paused"
+    if _owner82(b) != k[:4] or guard():
+        return
+    latest = _position82(b, k[-1])
+    if not latest or _identity82(latest) != plan["identity"] or abs(latest["lots"]-plan["left"]) > 1e-8:
+        return
+    b.close(p["ticket"], line["volume"])
+    plan["left"] = round(plan["left"]-line["volume"], 8)
+    plan["levels"].pop(0)
+    if not plan["levels"]:
+        TARGETS82.pop(k,None)
+    else:
+        plan.update(state="waiting", until=time.monotonic()+12)
+
+
+def targets_step82():
+    with TARGET_LOCK82:
+        keys = list(TARGETS82)
+    for k in keys:
+        b = BACKENDS.get(k[0].lower())
+        if b is None:
+            continue
+        with TARGET_LOCK82:
+            plan = TARGETS82.get(k)
+            if plan is None:
+                continue
+            _tl.be = b
+            try:
+                _target_check82(k, plan, b)
+            except Exception:
+                plan["state"] = "paused"
+                log_once("target82:"+str(k[-1]), "توقف خروج پله‌ای، وضعیت ترمینال را بررسی کنید")
+            finally:
+                _tl.be = None
+
+
+def target_loop82():
+    while True:
+        time.sleep(1)
+        if TARGETS82:
+            targets_step82()
+
+
 def background_loop():
     n = 0
     while True:
@@ -2766,6 +2948,7 @@ if __name__ == "__main__":
         b.start()
     print("پلتفرم‌های فعال:", ", ".join(k.upper() for k in BACKENDS), "| پیش‌فرض:", DEFAULT.name)
     print("سقف حجم:", MAX_LOT, "| حساب واقعی مجاز:", ALLOW_REAL)
+    threading.Thread(target=target_loop82, daemon=True).start()
     threading.Thread(target=background_loop, daemon=True).start()
     threading.Thread(target=ema_loop, daemon=True).start()
     from waitress import serve

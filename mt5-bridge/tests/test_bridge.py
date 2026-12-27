@@ -332,6 +332,64 @@ ok('هفتگی' in reason81(),'weekly realized losses')
 f81.rows=None
 ok(reason81() is not None,'history errors block protected orders')
 ok(c.post('/api/auto',json=dict(rules=dict(streak_n=1.5)),headers=H).status_code==400,'reject fractional streak')
+# 82: isolated target plan state. No broker connection.
+class Sim82:
+    name = 'MT4'
+    def __init__(self):
+        self.p=dict(ticket=812,symbol="EURUSD",lots=.1,time=1234,price=1.1,tp=1.15,side="B")
+        self.acc=dict(login=42,server='test',demo=True,algo=True)
+        self.mid=1.101
+        self.orders=[]
+        self.fail=False
+    def account(self): return self.acc
+    def positions(self): return [self.p], []
+    def tick(self,s): return dict(time=time.time(),bid=self.mid,ask=self.mid+.0001)
+    def symbol_info(self,s):return dict(volume_min=.01,volume_step=.01,digits=5)
+    def close(self,ticket,volume):
+        self.orders.append((ticket,volume))
+        if self.fail:raise TimeoutError()
+        self.p["lots"]=round(self.p["lots"]-volume,8)
+stop = True
+time.sleep(.2)
+sim=Sim82()
+B.BACKENDS['mt4']=sim
+h82={**H,'X-Account':'42'}
+arm=dict(ticket=812,lots=.1,identity=B._identity82(sim.p),server='test',demo=True,action='arm',
+         targets=[dict(price=1.11,pct=30),dict(price=1.12,pct=70)])
+post82=lambda **kw:c.post('/api/targets',json={**arm,**kw},headers=h82)
+ok(post82(targets=[dict(price=1.11,pct=25)]).status_code==400,'reject off-step partial volume')
+ok(post82(targets=[dict(price=1.11,pct=60),dict(price=1.13,pct=50)]).status_code==400,'reject exit over 100%')
+ok(post82(targets=[dict(price=1.16,pct=30)]).status_code==400,'reject beyond broker TP')
+ok(post82(lots=.2).status_code==409 and post82(demo=False).status_code==409,'bind to exact account and volume')
+ok(post82().status_code==200 and post82().status_code==409,'arm once only')
+B.targets_step82()
+ok(not sim.orders,'no exit before target')
+sim.mid=1.111
+B.targets_step82();B.targets_step82()
+ok(sim.orders==[(812,.03)] and sim.p["lots"]==.07,'one first partial')
+sim.mid=1.124
+B.targets_step82()
+ok(sim.orders==[(812,.03),(812,.07)] and not B.TARGETS82,'remaining volume and clear')
+sim.p["lots"]=.1;sim.mid=1.101
+post82();sim.acc["login"]=100;sim.mid=1.12
+B.targets_step82();sim.acc["login"]=42;B.targets_step82()
+ok(len(sim.orders)==2 and next(iter(B.TARGETS82.values()))['state']=='paused','pause after account switch')
+ok(post82(action='cancel').status_code==200,'cancel plan')
+sim.mid=1.101;post82();sim.mid=1.12;sim.fail=True
+B.targets_step82();B.targets_step82()
+ok(len(sim.orders)==3,'no retry after ambiguous exit')
+post82(action='cancel');sim.fail=False;sim.p.update(side='S',tp=1.05);sim.mid=1.099
+ok(post82(identity=B._identity82(sim.p),targets=[dict(price=1.09,pct=50)]).status_code==200,'arm short')
+sim.mid=1.089;B.targets_step82()
+ok(sim.orders[-1]==(812,.05),'sell closes on ask')
+r81.update(pause_minutes=5)
+f81.rows=[fill81(i,-1,30+i) for i in range(3)]
+ok(reason81() is not None,'temporary pause active')
+f81.rows=[fill81(i,-1,360+i) for i in range(3)]
+ok(reason81() is None,'temporary pause expires')
+ok(c.post('/api/max_spread',json=dict(quote_seconds=8,enabled=False),headers=h82).status_code==200,'set quote guard')
+ok(bool(B._check_spread_guard('EURUSD',{},dict(time=time.time()-15))),'stale terminal price blocked')
+ok(c.post('/api/max_spread',json=dict(quote_seconds=-3),headers=h82).status_code==400,'reject negative age')
 stop = True; shutil.rmtree(tmp, ignore_errors=True)
 
 print('ALL BRIDGE TESTS PASSED')

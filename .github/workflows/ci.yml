@@ -20,6 +20,7 @@ jobs:
           node --check tools/vendor-lw.js
           node --check app/sw.js
           node --check app/pro81.js
+          node --check app/pro82.js
       - name: Syntax check (inline scripts of the app)
         run: node tools/check-app.js app/index.html
       - name: Bridge tests (fake MT4 EA)
@@ -37,8 +38,9 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           node tools/standalone.js
-          python tests/e2e/offline.py ForexChart-v82.html
+          python tests/e2e/offline.py ForexChart-v84.html
           python tests/e2e/v77.py
           python tests/e2e/v79.py
           python tests/e2e/v80.py
           python tests/e2e/v81.py
+          python tests/e2e/v82.py

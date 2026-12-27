@@ -23,7 +23,7 @@ const style=document.createElement('style');style.textContent=`
 .p81 .scroll81{overflow:auto;max-height:290px}
 .quad81{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2px;background:var(--bd);direction:ltr}
 .quad81>#chart,.quad81>#second-chart,.q81{position:relative;min-width:0!important;min-height:0!important;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;background:var(--bg);overflow:hidden}
-.quad81 #grip,.quad81 #second-chart [role=status]:not(.warn81){display:none!important}
+.quad81 #grip,.quad81 #second-chart [role=status]:not(.warn81):not(.label82){display:none!important}
 .quad81 #second-chart>div:first-child,.q81>div:first-child{position:absolute;inset:0!important}
 .quad81 select{position:absolute;top:4px!important;left:4px!important;font-size:11px;padding:4px;z-index:6}
 .q81 small{position:absolute;top:36px;left:6px;background:var(--bg);z-index:5;pointer-events:none}
@@ -68,7 +68,7 @@ function workspaces(){
     const prefix=ws81('fx_');
     if($('wsClone81').checked)for(const k of Object.keys(localStorage)){
       const suffix=k.slice(prefix.length);
-      if(k.startsWith(prefix)&&/^(s_.+|state|set|gdr|tf2|split|split_w|split_h|ov|adr|pivots|analysis81|quad81)$/.test(suffix))
+      if(k.startsWith(prefix)&&/^(s_.+|state|set|gdr|tf2|split|split_w|split_h|ov|adr|pivots|analysis81|sessions82|quad81)$/.test(suffix))
         changes['fx_w81_'+id+'_'+suffix]=localStorage.getItem(k);
     }
     writeBackup(changes);
@@ -81,13 +81,13 @@ function workspaces(){
 const wrap=$('chart').parentNode,extras=[];
 let quad=false,frame=0;
 function stopQuad(){
- quad=false;wrap.classList.remove('quad81');
+ quad=false;window.symbolTwo82="";window.refreshSplit?.();wrap.classList.remove('quad81');
  for(const e of extras){e.req?.abort();e.chart.remove();e.box.remove()}
  extras.length=0;localStorage.removeItem(ws81('fx_quad81'));
 }
 function quadStart(config={}){
  if(quad){stopQuad();return}
- window.split81(true);quad=true;wrap.classList.add('quad81');
+ window.symbolTwo82=config.s2||"";window.split81(true);quad=true;wrap.classList.add('quad81');
  for(const i of [3,4]){
    const box=document.createElement('div');box.className='q81';box.id='chart81'+i;
    const opts=['m1','m5','m15','m30','h1','h4','d1'];
@@ -96,30 +96,30 @@ function quadStart(config={}){
    const select=box.querySelector('select');select.value=opts.includes(config[i])?config[i]:i===3?'h1':'d1';
    const ch=LightweightCharts.createChart(box.firstChild,{...themeOpts(),autoSize:true,localization:chart.options().localization,timeScale:{timeVisible:true,tickMarkFormatter:chart.options().timeScale.tickMarkFormatter}});
    const series=ch.addCandlestickSeries();
-   extras.push({chart:ch,series,box,select,note:box.lastChild});
+   extras.push({symbol:config["s"+i]||"",chart:ch,series,box,select,note:box.lastChild});
    select.onchange=()=>{remember();refresh()};
  }
- function remember(){localStorage.setItem(ws81('fx_quad81'),JSON.stringify(Object.fromEntries(extras.map((x,i)=>[i+3,x.select.value]))))}
+ function remember(){localStorage.setItem(ws81('fx_quad81'),JSON.stringify(Object.assign({s2:window.symbolTwo82},Object.fromEntries(extras.flatMap((x,i)=>[[i+3,x.select.value],["s"+(i+3),x.symbol]])))))}
  remember();refresh();
 }
 async function loadExtra(e){
- const t=e.select.value,live=MT5.ok&&LIVEMODE()&&!rp.on,k=[SYM,t,LOADSEQ,connectionId,live,rp.on,SRCL].join('/');
+ const t=e.select.value,live=MT5.ok&&LIVEMODE()&&!rp.on,symbol=e.symbol||MT5S(SYM),k=[symbol,SYM,t,LOADSEQ,connectionId,live,rp.on,SRCL].join('/');
  const changed=e.k!==k;
  if(changed||LOADING){e.req?.abort();e.req=null;e.k=k;e.series.setData([]);e.note.textContent='…';e.fit=true}
  if(LOADING||e.req)return;
  const ctrl=e.req=new AbortController();
  try{
-   let rows;
+   let rows,pf=candles.options().priceFormat;
    if(live){
-     const result=await mtS('/api/candles?symbol='+encodeURIComponent(MT5S(SYM))+'&tf='+t+'&n=500',ctrl.signal);
+     const result=await mtS('/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+t+'&n=500',ctrl.signal);
      if(ctrl.signal.aborted||e.k!==k||rp.on||!MT5.ok||LOADING)return;
-     rows=result.rows.map(([time,open,high,low,close])=>({time,open,high,low,close}));
+     const digits=result.digits??Math.max(0,...result.rows.slice(-50).map(r=>String(r[4]).split(".")[1]?.length||0));pf={type:"price",precision:digits,minMove:10**-digits};rows=result.rows.map(([time,open,high,low,close])=>({time,open,high,low,close}));
    }else{
      if(TFS[t]<baseSec||TFS[t]%baseSec){e.note.textContent='بازهٔ بزرگ‌تر انتخاب کنید';return}
      rows=resample(TFS[t],rp.on?rp.i+1:base.length).slice(-600);
    }
-   e.chart.applyOptions(themeOpts());e.series.applyOptions({priceFormat:candles.options().priceFormat,...{upColor:SET.up||css('--up'),downColor:SET.dn||css('--dn'),borderVisible:false}});
-   e.series.setData(rows);e.note.textContent=rows.length?'':'بدون داده';if(e.fit){e.chart.timeScale().scrollToRealTime();e.fit=false}
+   e.chart.applyOptions(themeOpts());e.series.applyOptions({priceFormat:pf,...{upColor:SET.up||css('--up'),downColor:SET.dn||css('--dn'),borderVisible:false}});
+   e.series.setData(rows);e.note.textContent=rows.length?(live?symbol:SYM):'بدون داده';if(e.fit){e.chart.timeScale().scrollToRealTime();e.fit=false}
  }catch{if(!ctrl.signal.aborted)e.note.textContent='خطای دریافت'}
  finally{if(e.req===ctrl)e.req=null}
 }
@@ -127,7 +127,7 @@ function refresh(){
  if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(quad)extras.forEach(loadExtra);recalc()});
 }
 setInterval(()=>{if(!document.hidden&&quad&&MT5.ok&&!rp.on)extras.forEach(loadExtra)},6000);
-function rules(p){return $(p+'wk')?{weekly_on:$(p+'wk').checked,weekly_pct:+$(p+'pct').value,streak_on:$(p+'ls').checked,streak_n:+$(p+'n').value}:{}}
+function rules(p){return $(p+'wk')?{weekly_on:$(p+'wk').checked,weekly_pct:+$(p+'pct').value,streak_on:$(p+'ls').checked,streak_n:+$(p+'n').value,pause_minutes:+$(p+'pause')?.value||0}:{}}
 function gate(){
  const active=!!localStorage.lk_trade81;
  const o=sheet('تأیید جداگانهٔ سفارش واقعی',`<p>برای هر سفارش جدید دستی بازار یا پندینگ در حساب واقعی، بعد از تأیید جزئیات باید تأیید دستگاه را هم انجام دهید. این تنظیم محلی است. خروج، تغییر حدها، سفارش‌های قبلی و ربات‌های سرور مستقل‌اند.</p><p>روش تأیید را دستگاه تعیین می‌کند. در مرورگر به HTTPS یا localhost نیاز دارید. در صورت از دست دادن دسترسی به حسگر، این روش ممکن است در دسترس نباشد.</p><button id="gate81" class="primary81">${active?'تأیید و غیرفعال‌کردن':'ثبت و فعال‌کردن'}</button><p role="status"></p>`);
@@ -498,9 +498,9 @@ const menu=()=>[
  ['تأیید سفارش واقعی با اثر انگشت'+(localStorage.lk_trade81?' ✓':''),gate],
  ['گزارش هفتگی و ماهانه و مقایسهٔ استراتژی‌ها',()=>window.openJournal()]
 ];
-window.Pro81={menu,analyze,setup,refresh,watch,touched,alerts,newRun,entry,exit,afterStep,positions,quadStart,stopQuad,workspaces,hiddenReplay,reportData,review,editTrade,gallery,account,gate,rules};
+window.Pro81={sheet,field,chk,read,menu,analyze,setup,refresh,watch,touched,alerts,newRun,entry,exit,afterStep,positions,quadStart,stopQuad,workspaces,hiddenReplay,reportData,review,editTrade,gallery,account,gate,rules};
 const notice=$('second-chart')?.querySelector('[role=status]');
-if(notice)new MutationObserver(()=>notice.classList.toggle('warn81',/خطا|نیست|انتخاب/.test(notice.textContent))).observe(notice,{childList:true});
+if(notice)new MutationObserver(()=>{notice.classList.toggle('label82',!!window.symbolTwo82);notice.classList.toggle('warn81',/خطا|نیست|انتخاب/.test(notice.textContent))}).observe(notice,{childList:true});
 const config=read(ws81('fx_quad81'),null);
 if(config)quadStart(config);
 refresh();
