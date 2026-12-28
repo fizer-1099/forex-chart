@@ -13,4 +13,4 @@ const html = read('index.html')
   .replace('<script src="pro81.js"></script>', () => inline(read('pro81.js')))
   .replace('</body>', () => '<script type="text/plain" id="lightweight-charts-license">'+license+'</script>\n</body>');
 if (/<script src=/.test(html) || !html.includes('TradingView Lightweight Charts')) throw Error('Missing local assets');
-fs.writeFileSync(process.argv[2] || 'ForexChart-v85.html', html);
+fs.writeFileSync(process.argv[2] || 'ForexChart-v86.html', html);

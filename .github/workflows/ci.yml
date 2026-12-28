@@ -38,7 +38,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           node tools/standalone.js
-          python tests/e2e/offline.py ForexChart-v85.html
+          python tests/e2e/offline.py ForexChart-v86.html
           python tests/e2e/v77.py
           python tests/e2e/v79.py
           python tests/e2e/v80.py

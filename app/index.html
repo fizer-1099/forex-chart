@@ -123,6 +123,31 @@ input[type=file]{display:none}
 .grid80 .loss{color:var(--dn);background:color-mix(in srgb,var(--dn) 11%,var(--bg))}
 .grid80 [aria-pressed=true]{outline:2px solid var(--ac)}
 </style>
+<style>
+#menu80head{position:sticky;top:0;z-index:6;background:var(--bg);padding-bottom:8px}
+#menu80head .mut{font-size:11px}
+#menu80q{border-radius:24px!important;padding-inline:16px!important}
+#chips86{display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+#chips86::-webkit-scrollbar{display:none}
+#chips86 button{flex:0 0 auto;min-height:32px;padding:4px 12px;font-size:12px;border-radius:18px;border:1.5px solid var(--hc);background:var(--surf);white-space:nowrap}
+#dlg #menu80list{display:flex;flex-direction:column;gap:18px;padding-bottom:28px}
+.cat86[hidden]{display:none}
+#dlg #menu80list .cat86 h4{border:0;padding:0;display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;color:var(--hc)}
+#dlg #menu80list .cat86 h4::after{content:'';flex:1;height:2px;border-radius:2px;background:var(--hc);opacity:.25}
+.grid86{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+#dlg #menu80list .menu80row{position:relative;display:block;margin:0;padding:0}
+#dlg #menu80list .menu80row[hidden]{display:none}
+#dlg #menu80list .tl{box-sizing:border-box;width:100%;height:100%;min-height:92px;margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:10px;border-radius:16px;border:1px solid var(--bd);background:var(--surf);text-align:start;white-space:normal;font-size:12.5px;font-weight:600;line-height:1.6;box-shadow:0 1px 3px #0000000f}
+#dlg #menu80list .tl:active{transform:scale(.97);border-color:var(--hc)}
+#dlg #menu80list .tl small{display:block;font-weight:400;font-size:10.5px;color:var(--mut)}
+.ic86{position:relative;flex:0 0 auto;width:36px;height:36px;display:grid;place-items:center;font-size:19px}
+.ic86::before{content:'';position:absolute;inset:0;border-radius:12px;background:var(--hc);opacity:.14}
+.ic86::after{content:attr(data-ic)}
+.x86{font-size:0}
+#dlg #menu80list .star80{position:absolute;top:6px;left:6px;width:32px;height:32px;min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;font-size:18px;color:var(--mut)}
+#dlg #menu80list .star80[aria-pressed=true]{color:#f59e0b}
+#dlg #menu80list .tl.v45-active small,#dlg #menu80list .tl.v43-on small{color:#fff}
+</style>
 </head>
 <body>
 <script>
@@ -328,7 +353,7 @@ addEventListener('storage',e=>{if(e.key==='lk_pin'||e.key===null){document.getEl
 document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#chart'))TOUCH_AT=Date.now()},{capture:true,passive:true});
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{if(!e.touches?.length)TOUCH_AT=0},{capture:true,passive:true}));
 function liveRecalc(){if(RC_P)return;RC_P=true;const run=()=>{if(Date.now()-TOUCH_AT<15000){setTimeout(run,300);return}RC_P=false;RC_T=Date.now();Object.keys(IND).forEach(calcInd)};setTimeout(run,Math.max(0,1000-(Date.now()-RC_T)))}
-window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v85): '+m};
+window.showErr=m=>{let d=document.getElementById('errbox');if(!d){d=document.createElement('div');d.id='errbox';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#b91c1c;color:#fff;padding:8px;border-radius:8px;font-size:12px;direction:rtl';d.onclick=()=>d.remove();document.body.appendChild(d)}d.textContent='خطا (v86): '+m};
 addEventListener('error',e=>{if(e.message&&!/ResizeObserver/.test(e.message))showErr(e.message+' @'+e.lineno)});addEventListener('unhandledrejection',e=>{const m=String(e.reason&&e.reason.message||e.reason);if(!/abort|fetch|network|load failed/i.test(m))showErr(m)});</script>
 <script>let _et=null;function showErr(m){const b=document.getElementById('errb');if(!b)return;b.textContent='✕ tap to dismiss · '+m;b.style.display='block';clearTimeout(_et);_et=setTimeout(()=>b.style.display='none',7000)}
 window.addEventListener('error',e=>{showErr((e.message||'error')+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',e=>{const b=document.getElementById('errb');showErr('promise: '+(e.reason&&e.reason.message||e.reason))})</script>
@@ -1605,7 +1630,7 @@ new MutationObserver(oscLayout).observe($('oscs'),{childList:true});
 })();
 const SB=document.createElement('div');SB.id='srcb';SB.style.cssText='position:absolute;top:3px;left:6px;z-index:4;pointer-events:none;font-size:10px;padding:2px 7px;border-radius:6px;color:#fff;direction:rtl;max-width:92%';$('chart').appendChild(SB);
 function badge(){const last=D.length?D[D.length-1]:null,real=LIVEMODE();SB.style.background=real?'#16a34a':'#d97706';
-  SB.textContent=(rp.on?'Replay · ':'')+(SRCL==='CSV'?'CSV · دادهٔ فایل':real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v85'}
+  SB.textContent=(rp.on?'Replay · ':'')+(SRCL==='CSV'?'CSV · دادهٔ فایل':real?'✓ '+SRCL:'⚠ دیتای نمونه (غیرواقعی)'+(DERR?' — '+DERR:''))+(last?' · آخرین '+last.close.toFixed(DEC)+' @ '+(typeof tf==='string'?fmtT(last.time).split(' ')[0]:fmtT(last.time)+(tzOff()?'':'Z')):'')+' · v86'}
 
 // انتخاب خودکار دیتای پایه بر اساس تایم‌فریم
 let CURTF=null;
@@ -1861,28 +1886,55 @@ function menu80(dl,it){
   let fav=[];
   try{const a=JSON.parse(localStorage.getItem('fx_fav80'));if(Array.isArray(a))fav=[...new Set(a.filter(Number.isInteger))]}catch{}
   const norm=s=>s.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c\u064b-\u065f]/g,'');
+  // v86: دسته‌بندی بر اساس کاربرد؛ ترتیب هر دسته از پرکاربرد به کم‌کاربرد
+  const CATS=[['fav','میانبرهای من','⭐','#f59e0b'],['trade','معامله و حساب','💼','#16a34a'],['view','نمودار و نما','📈','#2563eb'],['draw','تحلیل و ترسیم','✏️','#7c3aed'],['alert','بازار، خبر و هشدار','🔔','#ea580c'],['log','ژورنال و تمرین','📒','#0d9488'],['data','داده و اتصال','🔌','#0284c7'],['set','امنیت و تنظیمات','⚙️','#64748b'],['other','سایر امکانات','🧩','#64748b'],['tools','ابزار رسم','📐','#7c3aed'],['ind','اندیکاتورها','📉','#2563eb']];
+  const MAP=('trade|حساب و معاملات|💼,trade|اتصال MT4|🔗,trade|معامله و SL/TP|🤖,trade|خروج پله‌ای|🎯,trade|ریسک و حجم|⚖️,trade|پروفایل ریسک|🧾,trade|محافظ ضرر|🛡️,trade|محافظ اخبار|📰,'+
+    'view|دو نمودار|🪟,view|چهار نمودار|🔲,view|نمادهای چهار|🔣,view|تنظیمات چارت|🎨,view|قالب‌های چارت|🖼️,view|تایم‌فریم سفارشی|⏱️,view|تمام‌صفحه|🖥️,view|نمای تمیز|✨,view|محیط‌های تحلیلی|🗂️,'+
+    'draw|سطح افقی|➖,draw|پاک‌کردن سطوح|🧹,draw|مدیریت گروهی|📚,draw|ساختار بازار|🏗️,draw|تحلیل هوشمند|🧠,draw|سشن‌ها|🌍,draw|مقایسه نمادها|🔀,draw|رویدادهای نجومی|🌙,'+
+    'alert|لیست قیمت|💹,alert|اخبار و تقویم|🗓️,alert|هشدار خط روند|📏,alert|هشدار EMA|🔔,alert|ساعت بازارها|🕒,alert|ربات تلگرام|✈️,'+
+    'log|ژورنال معاملات|📒,log|گزارش هفتگی|📊,log|تصاویر خودکار|📸,log|Replay|⏪,log|تمرین بدون|🎓,'+
+    'data|دیتای زنده|📡,data|قیمت زنده|⚡,data|بارگذاری دوباره|🔄,data|وضعیت اتصال|📶,data|سلامت VPS|🩺,data|بارگذاری CSV|📥,data|خروجی CSV|📤,'+
+    'set|قفل و اثر|🔒,set|تأیید سفارش|👆,set|پشتیبان|💾,set|منوی شناور|🎛️').split(',').map(x=>x.split('|'));
+  const info=it.map(([name,,so])=>{const r=MAP.findIndex(m=>norm(name).includes(norm(m[1])));
+    if(so)return /^[a-z]/.test(name)?['ind','📉',999]:['tools','✏️',999];return r<0?['other','🧩',999]:[MAP[r][0],MAP[r][2],r]});
+  // کارت هر گزینه؛ نشان وضعیت (✓/○) حذف می‌شود چون حالت فعال با رنگ کارت دیده می‌شود
+  const paint=(btn,i,text)=>{const m=text.replace(/^[✓○●]\s*(\[[^\]]*\]\s*)?/,'').match(/^([^\p{L}\p{N}]*)(.*?)(?:( · |: )(.*))?$/u);
+    btn.innerHTML=`<span class="ic86" data-ic="${info[i][1]}"></span><span><span class="x86">${esc(m[1])}</span>${esc(m[2])}${m[3]?`<span class="x86">${m[3]}</span><small>${esc(m[4])}</small>`:''}</span>`};
+  // بخش‌های قدیمی برنامه متن دکمه را بازنویسی می‌کنند؛ کارت دوباره ساخته می‌شود
+  new MutationObserver(()=>list.querySelectorAll('.tl').forEach(b=>{if(!b.firstElementChild)paint(b,+b.dataset.i,b.textContent.trim())})).observe(list,{childList:true,subtree:true});
   const rows=it.map(([name,action],i)=>{
     const row=document.createElement('div');row.className='menu80row';
-    row.innerHTML=`<button class="tl" data-i="${i}">${esc(name)}</button><button class="star80"></button>`;
+    const m=name.match(/^([^\p{L}\p{N}]*)(.*?)(?:( · |: )(.*))?$/u);
+    row.innerHTML=`<button class="tl" data-i="${i}"></button><button class="star80"></button>`;paint(row.firstChild,i,name);
     row.firstChild.onclick=()=>{dl.style.display='none';action()};
     row.lastChild.onclick=()=>{
       fav=fav.includes(i)?fav.filter(k=>k!==i):[i,...fav];
       try{localStorage.setItem('fx_fav80',JSON.stringify(fav))}catch{flash('ذخیرهٔ میانبرها ممکن نشد')}
-      render();
+      const top=dl.scrollTop;render();dl.scrollTop=top;
     };
     return row;
   });
+  const chips=document.createElement('div');chips.id='chips86';$('menu80head').append(chips);
   function render(){
-    list.replaceChildren();let n=0;
-    const q=norm(search.value);
-    for(const i of [...fav,...it.map((_,i)=>i).filter(i=>!fav.includes(i))]){
-      const row=rows[i];if(!row)continue;
-      const name=it[i][0],on=fav.includes(i),btn=row.lastChild;
-      btn.textContent=on?'★':'☆';btn.setAttribute('aria-pressed',String(on));
-      btn.setAttribute('aria-label',(on?'برداشتن از میانبرها ':'سنجاق کردن ')+name);
-      row.hidden=(!q&&!on&&it[i][2])||!norm(name+' '+(name.includes('ژورنال')?'تقویم سود زیان معاملات':name.includes('تنظیمات چارت')?'AMOLED مشکی پوسته':name==='Replay'?'بازپخش تمرین':'')).includes(q);
-      if(!row.hidden)n++;
-      list.append(row);
+    list.replaceChildren();chips.replaceChildren();let n=0;
+    const q=norm(search.value),rest=it.map((_,i)=>i).filter(i=>!fav.includes(i)).sort((a,b)=>info[a][2]-info[b][2]||a-b);
+    for(const [key,title,ic,color] of CATS){
+      const ids=key==='fav'?fav:rest.filter(i=>info[i][0]===key);
+      const sec=document.createElement('section'),grid=document.createElement('div');sec.className='cat86';sec.style.setProperty('--hc',color);grid.className='grid86';
+      let shown=0;
+      for(const i of ids){
+        const row=rows[i];if(!row)continue;
+        const name=it[i][0],on=fav.includes(i),btn=row.lastChild;
+        btn.textContent=on?'★':'☆';btn.setAttribute('aria-pressed',String(on));
+        btn.setAttribute('aria-label',(on?'برداشتن از میانبرها ':'سنجاق کردن ')+name);
+        row.hidden=(!q&&!on&&it[i][2])||!norm(name+' '+(name.includes('ژورنال')?'تقویم سود زیان معاملات':name.includes('تنظیمات چارت')?'AMOLED مشکی پوسته':name==='Replay'?'بازپخش تمرین':'')).includes(q);
+        if(!row.hidden)shown++;
+        grid.append(row);
+      }
+      if(!grid.children.length)continue;
+      n+=shown;sec.hidden=!shown;sec.innerHTML=`<h4>${ic} ${title}</h4>`;sec.append(grid);list.append(sec);
+      if(shown&&!q){const c=document.createElement('button');c.textContent=ic+' '+title;c.style.setProperty('--hc',color);
+        c.onclick=()=>{sec.style.scrollMarginTop=$('menu80head').offsetHeight+8+'px';sec.scrollIntoView({block:'start',behavior:'smooth'})};chips.append(c)}
     }
     $('menu80empty').hidden=!!n;
   }
@@ -1960,7 +2012,7 @@ function openSettings(){
 <label class="row"><span class="mut" style="flex:1">پوسته</span><select id="s_theme">${[['auto','خودکار'],['light','روشن'],['dark','تیره'],['oled','مشکی AMOLED']].map(([v,l])=>`<option value="${v}"${(c.theme||'auto')===v?' selected':''}>${l}</option>`).join('')}</select></label>
 <div class="row" style="justify-content:center;margin-top:16px"><button id="s_auto">معامله و SL/TP خودکار…</button></div>
 <div class="row" style="justify-content:center;margin-top:8px"><button id="s_rs">تنظیم به حالت پیش‌فرض</button></div>
-<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v85 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
+<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v86 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
   dl.style.display='block';
   const apply=()=>{try{localStorage.setItem(ws81('fx_set'),JSON.stringify(SET))}catch(e){}
     if(['light','dark','oled'].includes(SET.theme))document.documentElement.dataset.theme=SET.theme;else document.documentElement.removeAttribute('data-theme');
