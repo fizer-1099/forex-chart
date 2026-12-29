@@ -843,7 +843,7 @@ function onInd(n){
   calcInd(n);
   if(pn){renderLg(pn);const r=chart.timeScale().getVisibleLogicalRange();if(r)ch.timeScale().setVisibleLogicalRange(r)}
 }
-function pivotLines(x,df,c,r){x.lb=!!+(c.p.lab??1);x.pv=r.map((a,i)=>a.length?{p:a[a.length-1].value,t0:a[0].time,col:c.st[i][0],w:c.st[i][1],ls:+(c.st[i][2]??(i<21&&i%7?2:0)),name:(i>20&&!+c.p.cur?'P':'')+df.st[i][0]}:null).filter(Boolean)}
+function pivotLines(x,df,c,r){x.lb=!!+(c.p.lab??1);x.pv=r.map((a,i)=>a.length?{p:a[a.length-1].value,t0:a[0].time,col:c.st[i][0],w:c.st[i][1],ls:+(c.st[i][2]??(i<21&&i%7?2:0)),name:(i>20&&(i===29||!+c.p.cur)?'P':'')+df.st[i][0]}:null).filter(Boolean)}
 let PVC=null,PVK='',EYE=null,MAH=false;
 function indShow(n,show){const x=IND[n];if(!x)return;CFG[n].hid=show?0:1;x.ser.forEach(v=>v.applyOptions({visible:show}));saveState()}
 function eyeAll(){const hide=Object.keys(IND).some(n=>!CFG[n].hid)||(mas.length>0&&!MAH);MAH=hide;Object.keys(IND).forEach(n=>indShow(n,!hide));mas.forEach(m=>m.series.applyOptions({visible:!hide}));EYE.textContent=hide?'🚫':'👁';if(typeof renderActivePills==='function')renderActivePills()}
@@ -951,7 +951,7 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
   add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',mkr:1,f:[['a','دوره ۱ (۰ = خاموش)',9],['b','دوره ۲ (۰ = خاموش)',26],['c','دوره ۳ (۰ = خاموش)',52],['bx','باکس‌ها و خط عمودی',1,'chk'],['fw','باکس جلو: ۰=خاموش ، ۱ ، ۲ ، ۳',2],['arr','فلش سقف و کف',1,'chk'],['dot','اندازه نقطه میانی (۰=خاموش)',4],['dist','عدد فاصله باکس‌ها',1,'chk'],['sh','خط سقف',0,'chk'],['sl','خط کف',0,'chk'],['tkl','خط تنکن‌سن (دوره ۱)',1,'chk'],['kjl','خط کیجن‌سن (دوره ۲)',1,'chk'],['m52','خط میانی دوره ۳',0,'chk'],['strip','نوار کراس پایین چارت (آبی/قرمز/زرد)',1,'chk'],['cross','فلش کراس',1,'chk'],['eq','علامت برابری =',1,'chk'],['x','کراس: ۰=۹/۲۶ ، ۱=۲۶/۵۲',0]],
     st:[['محل علامت‌ها','rgba(0,0,0,0)',1],['H9','#ff0000',1],['L9','#ff0000',1],['H26','#1e90ff',1],['L26','#1e90ff',1],['H52','#9400d3',2],['L52','#9400d3',2],['Tenkan','#dc2626',2],['Kijun','#2563eb',2],['M52','#7c3aed',2]]},hl2);
   const PV={};
-  function apv2(d,p){const out=Array.from({length:29},()=>[]);if(!d.length||typeof tf!=='number')return out;
+  function apv2(d,p){const out=Array.from({length:30},()=>[]);if(!d.length||typeof tf!=='number')return out;
     const day=t=>Math.floor(t/86400),last=d[d.length-1].time,today=day(last),key=connectionId+'|'+MT5.pf+'|'+SYM+'|'+SRCL;
     const broker=MT5.ok&&!rp.on&&LIVEMODE(),bin=!broker&&!rp.on&&/binance/i.test(SRCL)&&BINS[SYM],td=!broker&&!rp.on&&SRCL==='Twelve Data',live=broker||bin||td;
     const bar=(time,high,low,close)=>({time,high:+high,low:+low,close:+close});
@@ -980,17 +980,20 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
         const m=+p.meth||0,v=m===1?[P,P+.382*r,P-.382*r,P+.618*r,P-.618*r,P+r,P-r]:m===2?[P,C+r*1.1/12,C-r*1.1/12,C+r*1.1/6,C-r*1.1/6,C+r*1.1/4,C-r*1.1/4]:[P,2*P-l,2*P-h,P+r,P-r,h+2*(P-l),l-2*(h-P)],n=1+2*Math.max(0,Math.min(3,+p.n));
         d.forEach(b=>{if(day(b.time)===today)for(let k=0;k<n;k++)out[g*7+k].push({time:b.time,value:v[k]})});
       }
+      const from=()=>d[Math.max(0,Math.min(d.findIndex(b=>K(b.time)===now),d.length-30))].time;
+      // Last year's close: always the previous year. Weekly chart bars can cross New Year, so skip those.
+      if(g===3&&+p.hyc&&old.length&&!(local&&tf===604800)){const v=old[old.length-1].close;out[29].push({time:from(),value:v},{time:last,value:v})}
       if(!+p[['hd','hw','hm','hy'][g]]||(local&&tf>len))return;
       const cur=+p.cur,pk=cur?now:prev;
       // Skip when the history does not cover the whole period (a partial high/low would be wrong).
       if(pk==null||K(D1[0].time)>=pk)return;
       const q=(cur&&tf<=len?D1.concat(d):D1).filter(b=>K(b.time)===pk);if(!q.length)return;
-      const t0=d[Math.max(0,Math.min(d.findIndex(b=>K(b.time)===now),d.length-30))].time;
+      const t0=from();
       [hi(q),lo(q)].forEach((v,k)=>out[21+g*2+k].push({time:t0,value:v},{time:last,value:v}));
     });
     return out}
-  add('apivot',{s:'Pivot + H/L',n:'Auto Pivot + سقف و کف (روز، هفته، ماه، سال)',f:[['d','پیوت روزانه',1,'chk'],['w','پیوت هفتگی',1,'chk'],['m','پیوت ماهانه',1,'chk'],['hd','سقف/کف روزانه',1,'chk'],['hw','سقف/کف هفتگی',1,'chk'],['hm','سقف/کف ماهانه',1,'chk'],['hy','سقف/کف سالانه',1,'chk'],['cur','سقف/کف دوره‌ی جاری (خاموش = قبلی)',0,'chk'],['n','تعداد سطوح R/S (۰ تا ۳)',2],['meth','روش: ۰=کلاسیک ، ۱=فیبوناچی ، ۲=کاماریلا',0],['lab','برچسب و قیمت کنار خطوط',1,'chk']],
-    st:['D','W','M'].flatMap((t,g)=>['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[t+' '+x,['#eab308','#2563eb','#a855f7'][g],i?1:2])).concat(['DH','DL','WH','WL','MH','ML','YH','YL'].map((x,i)=>[x,['#f97316','#06b6d4','#ec4899','#16a34a'][i>>1],i<4?1:2]))},apv2);
+  add('apivot',{s:'Pivot + H/L',n:'Auto Pivot + سقف و کف (روز، هفته، ماه، سال)',f:[['d','پیوت روزانه',1,'chk'],['w','پیوت هفتگی',1,'chk'],['m','پیوت ماهانه',1,'chk'],['hd','سقف/کف روزانه',1,'chk'],['hw','سقف/کف هفتگی',1,'chk'],['hm','سقف/کف ماهانه',1,'chk'],['hy','سقف/کف سالانه',1,'chk'],['hyc','کلوز سال قبل',1,'chk'],['cur','سقف/کف دوره‌ی جاری (خاموش = قبلی)',0,'chk'],['n','تعداد سطوح R/S (۰ تا ۳)',2],['meth','روش: ۰=کلاسیک ، ۱=فیبوناچی ، ۲=کاماریلا',0],['lab','برچسب و قیمت کنار خطوط',1,'chk']],
+    st:['D','W','M'].flatMap((t,g)=>['PP','R1','S1','R2','S2','R3','S3'].map((x,i)=>[t+' '+x,['#eab308','#2563eb','#a855f7'][g],i?1:2])).concat(['DH','DL','WH','WL','MH','ML','YH','YL'].map((x,i)=>[x,['#f97316','#06b6d4','#ec4899','#16a34a'][i>>1],i<4?1:2]),[['YC','#ef4444',2]])},apv2);
 })();
 // ===== دکمه‌ی برگشت گوشی: اول پنجره‌ی باز را می‌بندد؛ خروج فقط با دو بار فشردن (v59) =====
 window.addEventListener('load',()=>{try{
@@ -2029,7 +2032,7 @@ function openSettings(){
 <label class="row"><span class="mut" style="flex:1">پوسته</span><select id="s_theme">${[['auto','خودکار'],['light','روشن'],['dark','تیره'],['oled','مشکی AMOLED']].map(([v,l])=>`<option value="${v}"${(c.theme||'auto')===v?' selected':''}>${l}</option>`).join('')}</select></label>
 <div class="row" style="justify-content:center;margin-top:16px"><button id="s_auto">معامله و SL/TP خودکار…</button></div>
 <div class="row" style="justify-content:center;margin-top:8px"><button id="s_rs">تنظیم به حالت پیش‌فرض</button></div>
-<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v87 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
+<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v88 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
   dl.style.display='block';
   const apply=()=>{try{localStorage.setItem(ws81('fx_set'),JSON.stringify(SET))}catch(e){}
     if(['light','dark','oled'].includes(SET.theme))document.documentElement.dataset.theme=SET.theme;else document.documentElement.removeAttribute('data-theme');
@@ -3293,7 +3296,7 @@ let ST={};try{ST=JSON.parse(localStorage.getItem(ws81('fx_state'))||'{}')||{}}ca
 if(TF.some(([,value])=>value===ST.tf)||(Number.isInteger(ST.tf)&&ST.tf>=60&&ST.tf<86400&&ST.tf%60===0))tf=ST.tf;
 syncTF();
 if(ST.cfg)Object.keys(ST.cfg).forEach(id=>{if(id.indexOf('#')>0)ensureInst(id)});   // نمونه‌های چندگانه‌ی اندیکاتور (RSI#2 ...)
-if(ST.cfg)Object.keys(ST.cfg).forEach(n=>{const c=ST.cfg[n];if(n.split('#')[0]==='apivot'&&CFG[n]&&c?.st?.length===21)c.st=c.st.concat(CFG[n].st.slice(21));if(CFG[n]&&c&&c.st&&c.st.length===CFG[n].st.length){c.p=Object.assign(mk(n).p,c.p);c.lv=Array.isArray(c.lv)?c.lv:CFG[n].lv;CFG[n]=c}});
+if(ST.cfg)Object.keys(ST.cfg).forEach(n=>{const c=ST.cfg[n];if(n.split('#')[0]==='apivot'&&CFG[n]&&c?.st?.length>=21&&c.st.length<CFG[n].st.length)c.st=c.st.concat(CFG[n].st.slice(c.st.length));if(CFG[n]&&c&&c.st&&c.st.length===CFG[n].st.length){c.p=Object.assign(mk(n).p,c.p);c.lv=Array.isArray(c.lv)?c.lv:CFG[n].lv;CFG[n]=c}});
 const dm=Array.isArray(ST.mas)?ST.mas.filter(m=>m&&+m.n>=1&&+m.n<=10000&&typeof m.color==='string'):[{type:'SMA',n:20,src:'close',color:'#f59e0b',on:true},{type:'EMA',n:50,src:'close',color:'#a855f7',on:true}];
 dm.forEach(m=>{addMA(m.type,m.n,m.src,m.color);if(m.w>1){const x=mas[mas.length-1];x.w=m.w;x.series.applyOptions({lineWidth:m.w})}});
 mas.forEach((m,i)=>{if(dm[i].on===false){m.on=false;m.series.applyOptions({visible:false})}});listMA();
