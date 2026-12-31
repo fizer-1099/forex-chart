@@ -951,8 +951,8 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
   add('ichihl',{s:'HighLow',n:'Ichimoku High/Low',mkr:1,f:[['a','دوره ۱ (۰ = خاموش)',9],['b','دوره ۲ (۰ = خاموش)',26],['c','دوره ۳ (۰ = خاموش)',52],['bx','باکس‌ها و خط عمودی',1,'chk'],['fw','باکس جلو: ۰=خاموش ، ۱ ، ۲ ، ۳',2],['arr','فلش سقف و کف',1,'chk'],['dot','اندازه نقطه میانی (۰=خاموش)',4],['dist','عدد فاصله باکس‌ها',1,'chk'],['sh','خط سقف',0,'chk'],['sl','خط کف',0,'chk'],['tkl','خط تنکن‌سن (دوره ۱)',1,'chk'],['kjl','خط کیجن‌سن (دوره ۲)',1,'chk'],['m52','خط میانی دوره ۳',0,'chk'],['strip','نوار کراس پایین چارت (آبی/قرمز/زرد)',1,'chk'],['cross','فلش کراس',1,'chk'],['eq','علامت برابری =',1,'chk'],['x','کراس: ۰=۹/۲۶ ، ۱=۲۶/۵۲',0]],
     st:[['محل علامت‌ها','rgba(0,0,0,0)',1],['H9','#ff0000',1],['L9','#ff0000',1],['H26','#1e90ff',1],['L26','#1e90ff',1],['H52','#9400d3',2],['L52','#9400d3',2],['Tenkan','#dc2626',2],['Kijun','#2563eb',2],['M52','#7c3aed',2]]},hl2);
   const PV={};
-  function apv2(d,p){const out=Array.from({length:30},()=>[]);if(!d.length||typeof tf!=='number')return out;
-    const day=t=>Math.floor(t/86400),last=d[d.length-1].time,today=day(last),key=connectionId+'|'+MT5.pf+'|'+SYM+'|'+SRCL;
+  function apv2(d,p){const out=Array.from({length:30},()=>[]);const sec=typeof tf==='number'?tf:tf==='W'?604800:tf==='M'?2592000:0;if(!d.length||!sec)return out;
+    const day=t=>Math.floor(t/86400),last=d[d.length-1].time,today=day(last)+'|'+day(Date.now()/1000),key=connectionId+'|'+MT5.pf+'|'+SYM+'|'+SRCL;
     const broker=MT5.ok&&!rp.on&&LIVEMODE(),bin=!broker&&!rp.on&&/binance/i.test(SRCL)&&BINS[SYM],td=!broker&&!rp.on&&SRCL==='Twelve Data',live=broker||bin||td;
     const bar=(time,high,low,close)=>({time,high:+high,low:+low,close:+close});
     let c=live?PV[key]:null;
@@ -972,22 +972,24 @@ const hasVol=()=>D.length>0&&D.slice(-60).some(b=>b.volume>0);
       }
       D1=[...daily.values()];
     }
+    const ref=Math.max(last,D1[D1.length-1].time);
     const hi=a=>a.reduce((m,b)=>Math.max(m,b.high),-Infinity),lo=a=>a.reduce((m,b)=>Math.min(m,b.low),Infinity);
     [day,t=>Math.floor((day(t)+3)/7),t=>{const x=new Date(t*1000);return x.getUTCFullYear()*12+x.getUTCMonth()},t=>new Date(t*1000).getUTCFullYear()].forEach((K,g)=>{
-      const now=K(last),old=D1.filter(b=>K(b.time)<now),prev=old.length?K(old[old.length-1].time):null,len=[86400,604800,2678400,31622400][g];
-      if(g<3&&tf<86400&&+p['dwm'[g]]&&old.length){
+      const now=K(ref),old=D1.filter(b=>K(b.time)<now),prev=old.length?K(old[old.length-1].time):null,len=[86400,604800,2678400,31622400][g];
+      const from=()=>{const i=d.findIndex(b=>K(b.time)===now);return d[Math.max(0,Math.min(i<0?d.length:i,d.length-30))].time};
+      if(g<3&&sec<=len&&!(local&&tf==='W'&&g>1)&&+p['dwm'[g]]&&old.length){
         const q=old.filter(b=>K(b.time)===prev),h=hi(q),l=lo(q),C=q[q.length-1].close,P=(h+l+C)/3,r=h-l;
         const m=+p.meth||0,v=m===1?[P,P+.382*r,P-.382*r,P+.618*r,P-.618*r,P+r,P-r]:m===2?[P,C+r*1.1/12,C-r*1.1/12,C+r*1.1/6,C-r*1.1/6,C+r*1.1/4,C-r*1.1/4]:[P,2*P-l,2*P-h,P+r,P-r,h+2*(P-l),l-2*(h-P)],n=1+2*Math.max(0,Math.min(3,+p.n));
-        d.forEach(b=>{if(day(b.time)===today)for(let k=0;k<n;k++)out[g*7+k].push({time:b.time,value:v[k]})});
+        const b0=sec<86400?(d.find(b=>day(b.time)===day(ref))||d[d.length-1]).time:from();
+        for(let k=0;k<n;k++)out[g*7+k].push({time:b0,value:v[k]},{time:last,value:v[k]});
       }
-      const from=()=>d[Math.max(0,Math.min(d.findIndex(b=>K(b.time)===now),d.length-30))].time;
       // Last year's close: always the previous year. Weekly chart bars can cross New Year, so skip those.
-      if(g===3&&+p.hyc&&old.length&&!(local&&tf===604800)){const v=old[old.length-1].close;out[29].push({time:from(),value:v},{time:last,value:v})}
-      if(!+p[['hd','hw','hm','hy'][g]]||(local&&tf>len))return;
+      if(g===3&&+p.hyc&&old.length&&!(local&&tf==='W')){const v=old[old.length-1].close;out[29].push({time:from(),value:v},{time:last,value:v})}
+      if(!+p[['hd','hw','hm','hy'][g]]||(local&&(sec>len||(tf==='W'&&g>1))))return;
       const cur=+p.cur,pk=cur?now:prev;
       // Skip when the history does not cover the whole period (a partial high/low would be wrong).
       if(pk==null||K(D1[0].time)>=pk)return;
-      const q=(cur&&tf<=len?D1.concat(d):D1).filter(b=>K(b.time)===pk);if(!q.length)return;
+      const q=(cur&&(sec<=86400||(tf==='M'&&g>1))?D1.concat(d):D1).filter(b=>K(b.time)===pk);if(!q.length)return;
       const t0=from();
       [hi(q),lo(q)].forEach((v,k)=>out[21+g*2+k].push({time:t0,value:v},{time:last,value:v}));
     });
@@ -2032,7 +2034,7 @@ function openSettings(){
 <label class="row"><span class="mut" style="flex:1">پوسته</span><select id="s_theme">${[['auto','خودکار'],['light','روشن'],['dark','تیره'],['oled','مشکی AMOLED']].map(([v,l])=>`<option value="${v}"${(c.theme||'auto')===v?' selected':''}>${l}</option>`).join('')}</select></label>
 <div class="row" style="justify-content:center;margin-top:16px"><button id="s_auto">معامله و SL/TP خودکار…</button></div>
 <div class="row" style="justify-content:center;margin-top:8px"><button id="s_rs">تنظیم به حالت پیش‌فرض</button></div>
-<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v88 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
+<p class="mut" dir="ltr" style="text-align:center;font-size:11px">Forex Chart v89 · <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/">TradingView Lightweight Charts™</a><br>Copyright © 2024 TradingView, Inc.</p>`;
   dl.style.display='block';
   const apply=()=>{try{localStorage.setItem(ws81('fx_set'),JSON.stringify(SET))}catch(e){}
     if(['light','dark','oled'].includes(SET.theme))document.documentElement.dataset.theme=SET.theme;else document.documentElement.removeAttribute('data-theme');
